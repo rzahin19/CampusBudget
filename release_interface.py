@@ -123,40 +123,55 @@ def history_insights(student, transactions, key):
                          column_config={"Average matched spending":st.column_config.NumberColumn(format="dollar")})
 
 
-def recommendation_cards(rows, student):
+def recommendation_cards(rows, allocation):
     if not rows:
         return
-    st.subheader("Act on your budget")
-    st.caption("Rule-based suggestions. Alternative prices are illustrative, and savings depend on what you can actually substitute.")
-    context=period_context(student)
-    if context:
-        st.caption("Calendar context · "+", ".join(f"{phase}: {days} days" for phase,days in context.items()))
-    upcoming=student.get("personal_calendar")
-    if upcoming is not None:
-        start=pd.Timestamp(student["month"])
-        count=upcoming.loc[upcoming.start.ge(start)&upcoming.start.lt(start+pd.offsets.MonthBegin()),"category"].value_counts()
-        if len(count):
-            st.caption("Upcoming events · "+", ".join(f"{event}: {value}" for event,value in count.items()))
-    options, action = st.columns([1, 1.65], gap="large")
-    by_category = {row["category"]: row for row in sorted(rows, key=lambda item: -item["target"])}
-    category = options.selectbox("Which category would you like to reduce?", list(by_category),
-                                 format_func=lambda name: f"{name} · cut {money(by_category[name]['target'])}")
-    row = by_category[category]
-    with action:
-        st.write(f"Forecast {money(row['predicted'])} · Budget {money(row['recommended'])}")
-        if pd.notna(row["average"]) and row["historical_count"]:
-            st.caption(f"Observed {row['historical_count']} purchases, averaging {money(row['average'])}.")
-        if pd.notna(row["benchmark"]):
-            st.caption(f"Simulated peers averaged {money(row['benchmark'])} per purchase in this category.")
-        st.write(row["action"])
-        for note in row["context"]:st.caption(note)
-        if row["units"]:
-            st.write(f"Illustration: {row['units']} substitutions × "
-                     f"({money(row['average'])} − {money(row['alternate_cost'])}) "
-                     f"= {money(row['net_savings'])} estimated net savings.")
-            if row["replacement_category"] and row["replacement_cost"]:
-                st.caption(f"Includes {money(row['replacement_cost'])} of added {row['replacement_category'].lower()} costs. "
-                           "Check that your budget can absorb that amount.")
-        else:
-            st.caption("No savings estimate without a supported purchase count and cost.")
-        st.write(f"**Remaining reduction: {money(row['remaining'])}**")
+    st.subheader("Your spending action plan")
+    ranked = sorted(rows, key=lambda row: -row["target"])
+    reduction = sum(row["target"] for row in ranked)
+    st.write(f"Start with the biggest changes. Together, these categories need {money(reduction)} in reductions.")
+    st.caption("Treat each idea as an option. Alternative costs are hypothetical and these ideas do not change your budget.")
+    by_category = allocation.set_index("expense_category")
+    for row in ranked:
+        if row["target"] < 1:
+            continue
+        st.divider()
+        action, numbers = st.columns([1.4, 1], gap="large")
+        with action:
+            st.text(row["category"])
+            st.caption(f"{money(row['predicted'])} projected · {money(row['recommended'])} budgeted")
+            if row["units"]:
+                st.write(row["action"] + f". Try {row['units']} substitution{'s' if row['units'] != 1 else ''}.")
+            else:
+                st.write("Review your recent purchases in this category and choose which optional costs to trim.")
+            with st.popover("How this was estimated"):
+                if row["historical_count"] and pd.notna(row["average"]):
+                    st.text(f"{row['historical_count']} observed purchases · {money(row['average'])} on average")
+                if row["units"]:
+                    st.text(f"{row['units']} purchases × {money(row['average'])} observed average cost")
+                    st.text(f"{row['units']} alternatives × {money(row['alternate_cost'])} assumed cost")
+                else:
+                    st.caption("There was not enough purchase or cost information for a specific savings estimate.")
+                if pd.notna(row["benchmark"]):
+                    st.text(f"Simulated peers: {money(row['benchmark'])} per purchase")
+                for note in row["context"]:
+                    st.caption(note)
+        with numbers:
+            st.text(f"Reduction needed: {money(row['target'])}")
+            if row["units"]:
+                st.text(f"Original spending avoided: {money(row['units'] * row['average'])}")
+                if row["replacement_cost"]:
+                    destination = row["replacement_category"]
+                    label = f" in {destination.lower()}" if destination else ""
+                    st.text(f"Additional spending{label}: {money(row['replacement_cost'])}")
+                    if destination and destination in by_category.index:
+                        category = by_category.loc[destination]
+                        headroom = max(0., category.optimized_spending_usd - category.predicted_january_expenditure_usd)
+                        if row["replacement_cost"] > headroom + .005:
+                            st.caption(f"Make room for this cost in the {destination} budget before using the suggestion.")
+                    elif destination:
+                        st.caption(f"Set aside room for {destination} before using this suggestion.")
+                st.text(f"Estimated net savings: {money(row['net_savings'])}")
+                progress = min(1., max(0., row["net_savings"] / row["target"]))
+                st.progress(progress, text=f"{progress:.0%} of this reduction addressed")
+            st.text(f"Remaining reduction: {money(row['remaining'])}")
