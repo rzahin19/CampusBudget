@@ -1,0 +1,289 @@
+date,category,amount_usd
+2026-09-01,Gas,49.07
+2026-09-01,Gas,50.32
+2026-09-01,Phone and subscriptions,45
+2026-09-01,Rent,950
+2026-09-01,Rideshare,18.97
+2026-09-01,Utilities,56.43
+2026-09-02,Coffee and snacks,7.58
+2026-09-02,Personal care,21.15
+2026-09-03,Coffee and snacks,9.28
+2026-09-03,Parking,6.12
+2026-09-04,Groceries,60.84
+2026-09-04,Laundry,6.64
+2026-09-04,Miscellaneous,23.91
+2026-09-04,Personal care,29.39
+2026-09-04,Shopping,71.2
+2026-09-05,Dining out,22.95
+2026-09-05,Laundry,3.8
+2026-09-05,Personal care,21.64
+2026-09-05,Rideshare,16.01
+2026-09-06,Dining out,24.82
+2026-09-06,Groceries,59.67
+2026-09-07,Coffee and snacks,7.28
+2026-09-07,Dining out,19.25
+2026-09-09,Parking,7.35
+2026-09-09,Shopping,62.09
+2026-09-10,Dining out,26.22
+2026-09-10,Gas,37.31
+2026-09-10,Rideshare,11.5
+2026-09-11,Miscellaneous,18.8
+2026-09-11,Personal care,20.13
+2026-09-11,Rideshare,11.47
+2026-09-12,Dining out,22.82
+2026-09-12,Entertainment,27.65
+2026-09-12,Personal care,27.41
+2026-09-14,Entertainment,51.7
+2026-09-14,Laundry,6.22
+2026-09-15,Coffee and snacks,8.19
+2026-09-15,Dining out,15.63
+2026-09-15,Entertainment,29.12
+2026-09-15,Shopping,64.34
+2026-09-16,Coffee and snacks,6.9
+2026-09-16,Dining out,23.45
+2026-09-17,Dining out,21.04
+2026-09-17,Entertainment,26.68
+2026-09-17,Groceries,40.6
+2026-09-17,Laundry,6.09
+2026-09-18,Coffee and snacks,4.79
+2026-09-18,Coffee and snacks,8.87
+2026-09-18,Entertainment,43.15
+2026-09-18,Parking,10.34
+2026-09-19,Groceries,58.47
+2026-09-19,Miscellaneous,26.99
+2026-09-20,Coffee and snacks,8.77
+2026-09-20,Miscellaneous,13.72
+2026-09-20,Parking,10.29
+2026-09-20,Rideshare,15.81
+2026-09-21,Dining out,17.43
+2026-09-21,Entertainment,39.86
+2026-09-21,Groceries,44.76
+2026-09-21,Laundry,4.37
+2026-09-22,Rideshare,17.21
+2026-09-23,Parking,8.98
+2026-09-24,Dining out,17.46
+2026-09-24,Dining out,25.24
+2026-09-24,Dining out,25.35
+2026-09-24,Dining out,26.48
+2026-09-24,Gas,31.71
+2026-09-24,Parking,8.2
+2026-09-24,Shopping,63.14
+2026-09-25,Groceries,54.92
+2026-09-26,Coffee and snacks,7.88
+2026-09-26,Entertainment,47.05
+2026-09-26,Laundry,4.08
+2026-09-26,Laundry,6.01
+2026-09-26,Personal care,27.73
+2026-09-28,Coffee and snacks,5.33
+2026-09-28,Dining out,18.41
+2026-09-28,Dining out,20.19
+2026-09-28,Dining out,22.75
+2026-09-29,Coffee and snacks,7.73
+2026-09-29,Shopping,42.88
+2026-09-30,Parking,6.43
+2026-09-30,Parking,10.36
+2026-10-01,Coffee and snacks,4.96
+2026-10-01,Coffee and snacks,7.35
+2026-10-01,Coffee and snacks,7.69
+2026-10-01,Dining out,14.25
+2026-10-01,Laundry,6.37
+2026-10-01,Phone and subscriptions,45
+2026-10-01,Rent,950
+2026-10-01,Utilities,77.61
+2026-10-02,Dining out,23.36
+2026-10-02,Entertainment,50.77
+2026-10-03,Groceries,38.29
+2026-10-03,Miscellaneous,25.17
+2026-10-04,Coffee and snacks,4.67
+2026-10-04,Laundry,5.98
+2026-10-04,Parking,7.35
+2026-10-04,Shopping,59.8
+2026-10-05,Coffee and snacks,8.95
+2026-10-05,Parking,5.36
+2026-10-06,Dining out,25.22
+2026-10-06,Gas,32.76
+2026-10-08,Groceries,59.42
+2026-10-08,Shopping,50.19
+2026-10-09,Coffee and snacks,5.24
+2026-10-09,Laundry,4.05
+2026-10-09,Miscellaneous,19.48
+2026-10-10,Groceries,70.09
+2026-10-10,Shopping,56.6
+2026-10-11,Entertainment,30.25
+2026-10-12,Coffee and snacks,8.88
+2026-10-12,Miscellaneous,22.84
+2026-10-13,Coffee and snacks,7.72
+2026-10-13,Dining out,13.84
+2026-10-13,Personal care,24.72
+2026-10-13,Shopping,75.98
+2026-10-14,Entertainment,52.05
+2026-10-14,Rideshare,11.85
+2026-10-15,Entertainment,27.67
+2026-10-15,Entertainment,46.31
+2026-10-15,Rideshare,13.07
+2026-10-15,Rideshare,13.51
+2026-10-15,Rideshare,14.06
+2026-10-15,Rideshare,19.73
+2026-10-16,Groceries,46.05
+2026-10-16,Groceries,65.18
+2026-10-17,Dining out,15.97
+2026-10-17,Dining out,23.24
+2026-10-17,Laundry,5.37
+2026-10-17,Personal care,21.97
+2026-10-18,Dining out,13.01
+2026-10-18,Entertainment,51.22
+2026-10-18,Groceries,43.27
+2026-10-19,Coffee and snacks,5.65
+2026-10-19,Groceries,51.43
+2026-10-19,Parking,6.01
+2026-10-19,Personal care,25.19
+2026-10-19,Rideshare,15.18
+2026-10-20,Entertainment,43.68
+2026-10-20,Entertainment,51.93
+2026-10-20,Laundry,4.42
+2026-10-22,Coffee and snacks,6.95
+2026-10-22,Entertainment,45.18
+2026-10-23,Dining out,15.99
+2026-10-23,Entertainment,51.86
+2026-10-23,Rideshare,10.8
+2026-10-24,Entertainment,40.94
+2026-10-25,Coffee and snacks,9.31
+2026-10-25,Parking,9.98
+2026-10-25,Personal care,23.8
+2026-10-25,Rideshare,11.3
+2026-10-26,Parking,10.67
+2026-10-26,Personal care,20.86
+2026-10-26,Rideshare,18.46
+2026-10-27,Coffee and snacks,7.12
+2026-10-27,Coffee and snacks,8.98
+2026-10-27,Dining out,16.27
+2026-10-27,Parking,8.02
+2026-10-27,Personal care,16.86
+2026-10-28,Dining out,14.21
+2026-10-28,Entertainment,38.15
+2026-10-29,Entertainment,52.04
+2026-10-29,Rideshare,13.99
+2026-10-30,Gas,50.36
+2026-10-31,Coffee and snacks,8.38
+2026-10-31,Dining out,25.57
+2026-10-31,Dining out,26.95
+2026-10-31,Entertainment,26.96
+2026-10-31,Groceries,61.74
+2026-10-31,Parking,7.8
+2026-11-01,Miscellaneous,21.36
+2026-11-01,Phone and subscriptions,45
+2026-11-01,Rent,950
+2026-11-01,Rideshare,9.88
+2026-11-01,Rideshare,18.78
+2026-11-01,Utilities,69.69
+2026-11-02,Coffee and snacks,7.82
+2026-11-02,Personal care,23.65
+2026-11-02,Rideshare,14.68
+2026-11-03,Coffee and snacks,5.04
+2026-11-03,Coffee and snacks,6.35
+2026-11-03,Dining out,20.93
+2026-11-03,Entertainment,41.57
+2026-11-03,Parking,9.66
+2026-11-04,Coffee and snacks,7.54
+2026-11-04,Coffee and snacks,7.64
+2026-11-04,Dining out,23.78
+2026-11-04,Rideshare,18.28
+2026-11-05,Entertainment,48.97
+2026-11-06,Coffee and snacks,4.64
+2026-11-06,Entertainment,51.31
+2026-11-07,Coffee and snacks,5.77
+2026-11-07,Miscellaneous,13.57
+2026-11-07,Miscellaneous,16.79
+2026-11-08,Dining out,15.39
+2026-11-08,Groceries,59.73
+2026-11-09,Coffee and snacks,5.06
+2026-11-09,Miscellaneous,23.32
+2026-11-09,Personal care,19.6
+2026-11-10,Dining out,24.0
+2026-11-10,Miscellaneous,23.24
+2026-11-10,Personal care,31.19
+2026-11-11,Parking,7.46
+2026-11-11,Rideshare,16.31
+2026-11-12,Coffee and snacks,5.24
+2026-11-12,Dining out,26.49
+2026-11-12,Groceries,36.12
+2026-11-13,Laundry,5.7
+2026-11-14,Personal care,28.32
+2026-11-15,Miscellaneous,21.43
+2026-11-15,Personal care,30.98
+2026-11-16,Laundry,5.93
+2026-11-16,Personal care,16.35
+2026-11-18,Dining out,19.39
+2026-11-18,Dining out,22.38
+2026-11-18,Groceries,73.92
+2026-11-18,Parking,6.56
+2026-11-18,Shopping,59.16
+2026-11-18,Shopping,77.53
+2026-11-19,Miscellaneous,23.16
+2026-11-19,Parking,10.01
+2026-11-20,Dining out,20.03
+2026-11-20,Miscellaneous,20.0
+2026-11-20,Parking,8.45
+2026-11-20,Personal care,22.47
+2026-11-21,Entertainment,51.32
+2026-11-21,Gas,26.55
+2026-11-21,Parking,7.86
+2026-11-22,Coffee and snacks,5.14
+2026-11-22,Dining out,20.46
+2026-11-22,Rideshare,10.58
+2026-11-23,Parking,7.65
+2026-11-23,Parking,9.31
+2026-11-23,Parking,9.9
+2026-11-23,Rideshare,18.27
+2026-11-24,Parking,10.47
+2026-11-25,Coffee and snacks,9.42
+2026-11-25,Personal care,26.03
+2026-11-25,Personal care,27.91
+2026-11-25,Rideshare,19.07
+2026-11-25,Shopping,48.77
+2026-11-26,Miscellaneous,18.6
+2026-12-01,Coffee and snacks,5.11
+2026-12-01,Coffee and snacks,8.6
+2026-12-01,Dining out,16.16
+2026-12-01,Entertainment,37.12
+2026-12-01,Parking,9.76
+2026-12-01,Phone and subscriptions,45
+2026-12-01,Rent,950
+2026-12-01,Rideshare,10.75
+2026-12-01,Utilities,69.2
+2026-12-02,Dining out,19.08
+2026-12-02,Laundry,4.95
+2026-12-03,Dining out,26.46
+2026-12-03,Dining out,26.95
+2026-12-03,Parking,6.31
+2026-12-03,Personal care,28.66
+2026-12-04,Groceries,57.79
+2026-12-04,Laundry,5.07
+2026-12-04,Parking,8.93
+2026-12-05,Miscellaneous,23.5
+2026-12-06,Entertainment,47.08
+2026-12-06,Rideshare,17.86
+2026-12-06,Rideshare,19.64
+2026-12-06,Shopping,52.31
+2026-12-07,Rideshare,14.8
+2026-12-08,Groceries,61.62
+2026-12-09,Coffee and snacks,9.18
+2026-12-09,Miscellaneous,13.18
+2026-12-09,Parking,8.86
+2026-12-10,Parking,9.63
+2026-12-11,Coffee and snacks,5.41
+2026-12-11,Dining out,19.34
+2026-12-11,Gas,28.85
+2026-12-12,Gas,39.06
+2026-12-13,Coffee and snacks,4.91
+2026-12-13,Parking,5.75
+2026-12-14,Dining out,17.74
+2026-12-14,Entertainment,47.73
+2026-12-14,Groceries,68.47
+2026-12-16,Dining out,25.69
+2026-12-17,Gas,53.51
+2026-12-17,Groceries,65.69
+2026-12-18,Coffee and snacks,7.95
+2026-12-18,Dining out,23.02
+2026-12-18,Personal care,29.41
+2026-12-18,Personal care,31.55

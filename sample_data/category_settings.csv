@@ -1,0 +1,17 @@
+category,type,minimum_january_usd,priority,fixed_january_usd
+Groceries,variable,200,5,
+Dining out,variable,40,3,
+Coffee and snacks,variable,0,2,
+Gas,variable,40,5,
+Rideshare,variable,0,3,
+Parking,variable,0,4,
+Entertainment,variable,0,3,
+Shopping,variable,0,2,
+Personal care,variable,25,4,
+Laundry,variable,15,5,
+Miscellaneous,variable,0,2,
+Rent,fixed,950,5,950
+Utilities,monthly_average,0,5,
+Phone and subscriptions,fixed,45,5,45
+Academic expenses,planned,100,5,100
+Travel,planned,75,5,75

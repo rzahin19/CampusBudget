@@ -1,0 +1,20 @@
+[global]
+developmentMode = false
+
+[theme]
+base = "light"
+primaryColor = "#176557"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F1F5F7"
+textColor = "#142B42"
+font = "sans serif"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+maxUploadSize = 10
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "viewer"
