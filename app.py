@@ -5,7 +5,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
-from app_ui import (
+from presentation import (
     GROUPS, PALETTE, STYLE, allocation_bar, budget_cards, buffer_chart, display_plot, heading,
     insight, metric_cards, money, section, shadow_chart, spend_chart, spending_donut, spending_groups,
 )
@@ -14,8 +14,8 @@ from optimization import optimize_budget
 from phase2 import BUFFERS
 from prediction import ACTIVITY_COLUMNS
 from hybrid import EXTRA_ACTIVITY, PRIMARY_ACTIVITY, PROFILE_OPTIONS, activity_fields
-from money_input import amount_input
-from web_analysis import (
+from monetary_controls import amount_input
+from student_forecasting import (
     BASE_CATEGORIES, CATEGORY_TYPES, NON_PURCHASES, activity_scenarios, blank_student, calendar_periods,
     clean_transactions, configured_rule_table, forecast_student, history_summary, month_bounds,
     normalize_import, read_transaction_csv, sample_student, scenario_budgets, spending_rules, validate_schedule,
