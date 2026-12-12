@@ -455,7 +455,7 @@ def plan_month(student):
             generate = st.button("Continue to your spending outlook", type="primary", disabled=problem is not None)
             if problem:
                 st.caption(problem)
-    if prepared is None or not (generate or fill):
+    if prepared is None or (generate and problem is not None) or not (generate or fill):
         return
     start, history_start, history, upcoming = prepared
     if fill_upcoming:
