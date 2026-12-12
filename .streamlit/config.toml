@@ -2,12 +2,15 @@
 developmentMode = false
 
 [theme]
-base = "light"
-primaryColor = "#176557"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F1F5F7"
-textColor = "#142B42"
+base = "dark"
+primaryColor = "#46B8A5"
+backgroundColor = "#0F141B"
+secondaryBackgroundColor = "#19212B"
+textColor = "#E8EDF2"
 font = "sans serif"
+borderColor = "#2B3642"
+showWidgetBorder = true
+chartCategoricalColors = ["#46B8A5", "#82A9D4", "#D9AB70", "#B6A2D3", "#A6BBC9"]
 
 [browser]
 gatherUsageStats = false

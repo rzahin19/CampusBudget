@@ -2,6 +2,7 @@
 
 from html import escape
 
+from matplotlib.text import Text
 from matplotlib.ticker import FuncFormatter, MaxNLocator
 import numpy as np
 import streamlit as st
@@ -9,93 +10,61 @@ import streamlit as st
 from dashboards import plt
 
 
-TEAL, NAVY, MUTED, GRID = "#137768", "#142b42", "#506579", "#dbe6ee"
-PALETTE = (TEAL, "#3c7da5", "#d09844", "#7867a5", "#8194a2")
+TEAL, NAVY, MUTED, GRID = "#46B8A5", "#E8EDF2", "#9CAABA", "#2B3642"
+BACKGROUND = "#0F141B"
+PALETTE = (TEAL, "#82A9D4", "#D9AB70", "#B6A2D3", "#A6BBC9")
 DOLLARS = FuncFormatter(lambda value, _: "$" + f"{value:,.0f}")
 STYLE = """
 <style>
-:root { --cb-text: #142b42; --cb-teal: #137768; --cb-muted: #506579;
-        --cb-border: #dce6ed; --cb-white: #fff; }
-.block-container { max-width: 1560px; padding-top: 3.1rem; padding-inline: clamp(1rem, 3vw, 3rem); }
+:root { --cb-text: #E8EDF2; --cb-teal: #46B8A5; --cb-muted: #9CAABA;
+        --cb-border: #2B3642; --cb-surface: #19212B; }
+.block-container { max-width: 1510px; padding-top: 2.4rem; padding-inline: clamp(1rem, 3vw, 2.7rem); }
 [data-testid="stMain"] { overflow-anchor: none; }
 [data-testid="stSidebar"] { border-right: 1px solid var(--cb-border); }
-[data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top: .6rem; }
-[data-testid="stSidebar"] [data-testid="stButton"] > button { text-align: left; justify-content: flex-start !important; }
+[data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top: .55rem; }
+[data-testid="stSidebar"] button { text-align: left; justify-content: flex-start; min-height: 2.35rem; }
 [data-testid="stSidebar"] button[kind="secondary"] { background: transparent; border-color: transparent; }
-[data-testid="stSidebar"] button[kind="secondary"]:hover { background: #e4edf3; color: var(--cb-text); }
-[data-testid="stSidebar"] button[kind="primary"] { background: #d8efea; color: #0b5347; border-color: #b9dbd4; }
-button[kind="primary"], button[kind="secondary"], [data-testid="stDownloadButton"] button {
-    border-radius: 9px; min-height: 2.65rem; font-weight: 650;
-}
-[data-testid="stMetric"] { min-width: 0; }
-[data-testid="stMetricLabel"] { color: var(--cb-muted); }
-[data-testid="stMetricLabel"] p { white-space: normal !important; overflow: visible; text-overflow: clip;
-    line-height: 1.25; min-height: 2.5em; }
+[data-testid="stSidebar"] button[kind="secondary"]:hover { background: #232f3b; color: var(--cb-text); }
+[data-testid="stSidebar"] button[kind="primary"] { background: #213c3d; border-color: #345657; color: #a5ddd4; }
+button[kind="primary"] { color: #0F141B; font-weight: 690; }
+button[kind="primary"]:hover { color: #0F141B; }
+[data-testid="stMetricLabel"] p { white-space: normal; overflow: visible; text-overflow: clip; color: var(--cb-muted); }
+[data-testid="stMetricValue"] { font-size: clamp(1.35rem, 2.05vw, 2.1rem); font-weight: 680; color: var(--cb-text); }
 [data-testid="stNumberInput"]:has(input[step="50"]) button[data-testid^="stNumberInputStep"] {
-    width: 2rem; min-width: 2rem; padding-inline: .4rem;
-}
-[data-testid="stNumberInput"]:has(input[step="50"]) button[data-testid^="stNumberInputStep"] svg {
-    display: none;
-}
+    width: 1.75rem; min-width: 1.75rem; padding-inline: .35rem; }
+[data-testid="stNumberInput"]:has(input[step="50"]) button[data-testid^="stNumberInputStep"] svg { display: none; }
 [data-testid="stNumberInput"]:has(input[step="50"]) button[data-testid^="stNumberInputStep"]::after {
-    content: ""; display: block; width: .42rem; height: .42rem;
-    border: solid currentColor; border-width: 0 .12rem .12rem 0;
-    transform: translateY(-.12rem) rotate(45deg);
-}
+    content: ""; display: block; width: .42rem; height: .42rem; border: solid currentColor;
+    border-width: 0 .12rem .12rem 0; transform: translateY(-.12rem) rotate(45deg); }
 [data-testid="stNumberInput"]:has(input[step="50"]) button[data-testid="stNumberInputStepUp"]::after {
-    transform: translateY(.12rem) rotate(225deg);
-}
-[class*="st-key-category_picker_"] [data-baseweb="select"] > div {
-    border: 1px solid #a5c7c1; background-color: #edf6f3;
-}
-[class*="st-key-category_picker_"] [data-baseweb="select"]:focus-within > div { border-color: #137768; }
-[role="listbox"] [role="option"][aria-selected="true"] {
-    background-color: #d8efea; color: #0b5347; font-weight: 700;
-}
-[data-testid="stMetricValue"] { font-size: clamp(1.32rem, 2.05vw, 2.15rem); font-weight: 690; color: var(--cb-text); }
-[data-testid="stMetric"][data-testid] { overflow: visible; }
-[data-testid="stVerticalBlockBorderWrapper"] > div { border-radius: 14px; }
+    transform: translateY(.12rem) rotate(225deg); }
+[class*="st-key-category_picker_"] [data-baseweb="select"] > div { border-color: #416164; }
+[role="listbox"] [role="option"][aria-selected="true"] { background-color: #213c3d; color: #c8eee8; }
 [data-testid="stForm"] { border: 0; padding: 0; }
 .cb-brand { display: flex; align-items: center; gap: .65rem; color: var(--cb-text);
-    font-size: 1.23rem; font-weight: 760; margin: .45rem 0 1.65rem; }
-.cb-brand span { display: grid; place-items: center; color: white; background: #176557;
-    width: 2rem; height: 2rem; border-radius: 8px; font-size: .85rem; letter-spacing: -.03em; }
-.cb-heading { margin: 0 0 .75rem; }
-.cb-heading h1 { margin: 0; padding: 0 0 .2rem; letter-spacing: -.035em; font-size: clamp(2rem, 4vw, 3.15rem); }
-.cb-heading p { margin: .4rem 0 0; color: var(--cb-muted); max-width: 64ch; }
-.cb-kicker { color: #0d6255; font-size: .87rem; font-weight: 720; letter-spacing: .08em; text-transform: uppercase; }
-.cb-hero { padding: clamp(1.5rem, 4vw, 3.7rem); background: #e5f2ef; border: 1px solid #c5ded9;
-    border-radius: 20px; margin-bottom: .65rem; }
-.cb-hero h1 { color: #102e3f; font-size: clamp(2.15rem, 4.5vw, 3.8rem); letter-spacing: -.055em;
-    padding: .5rem 0; max-width: 18ch; line-height: 1.06; }
-.cb-hero p { color: #335362; max-width: 57ch; font-size: 1.04rem; margin-bottom: 0; }
-.cb-section { margin-top: 1.3rem; }
-.cb-section h2 { padding: 0; color: var(--cb-text); letter-spacing: -.025em; font-size: 1.5rem; }
-.cb-section p { color: var(--cb-muted); margin: .25rem 0 .5rem; }
-.cb-insight { background: #edf6f3; border-left: 4px solid #258879; color: #1c403d;
-    padding: .88rem 1.05rem; border-radius: 8px; margin: .2rem 0 .45rem; line-height: 1.55; }
-.cb-rank { display: flex; align-items: center; gap: .65rem; line-height: 1.25; min-height: 2.65rem;
-    font-weight: 630; overflow-wrap: anywhere; }
-.cb-rank b { flex: 0 0 1.8rem; height: 1.8rem; display: grid; place-items: center; border-radius: 7px;
-    background: #e7f2ef; color: #0c6355; font-size: .83rem; }
-.cb-budget-card { padding: .85rem .95rem; border: 1px solid var(--cb-border); border-radius: 12px;
-     background: white; min-height: 9.8rem; min-width: 0; }
-.cb-budget-card h3 { padding: 0; margin: 0; font-size: 1rem; min-height: 2.2rem; overflow-wrap: anywhere; }
-.cb-budget-card .cb-amount { font-size: 1.53rem; font-weight: 740; letter-spacing: -.035em; }
-.cb-budget-card p { margin: .15rem 0; color: var(--cb-muted); font-size: .85rem; }
-.cb-budget-card .cb-cut { color: #9b471d; font-weight: 670; }
-.cb-budget-card .cb-steady { color: #146859; font-weight: 620; }
-.cb-allocation { display: flex; overflow: hidden; border-radius: 99px; height: .85rem; background: #e3ebf0; }
-.cb-allocation .cap { background: #137768; }
-.cb-allocation .save { background: #e4af60; }
-.cb-legend { display: flex; justify-content: space-between; gap: .7rem; flex-wrap: wrap;
-    color: var(--cb-muted); font-size: .91rem; margin: .55rem 0 .15rem; }
+    font-size: 1.15rem; font-weight: 750; margin: .4rem 0 .9rem; }
+.cb-brand span { display: grid; place-items: center; color: #0F141B; background: var(--cb-teal);
+    width: 1.9rem; height: 1.9rem; border-radius: 7px; font-size: .82rem; }
+.cb-heading { margin-bottom: .3rem; }
+.cb-heading h1, .cb-hero h1 { margin: 0; padding: 0; letter-spacing: -.04em; line-height: 1.12; }
+.cb-heading h1 { font-size: clamp(1.9rem, 3.6vw, 2.75rem); }
+.cb-heading p, .cb-hero p { margin: .45rem 0 0; color: var(--cb-muted); max-width: 68ch; }
+.cb-kicker { color: var(--cb-teal); font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.cb-hero { padding: clamp(1.25rem, 3vw, 2.5rem) 0 .9rem; }
+.cb-hero h1 { font-size: clamp(2.15rem, 4.8vw, 4rem); max-width: 24ch; }
+.cb-stage { border-top: 1px solid var(--cb-border); padding-top: .65rem; }
+.cb-stage h2, .cb-section h2 { padding: 0; font-size: 1.26rem; color: var(--cb-text); }
+.cb-stage p, .cb-section p { color: var(--cb-muted); margin: .25rem 0 .35rem; }
+.cb-insight { background: var(--cb-surface); border-left: 3px solid var(--cb-teal);
+    color: var(--cb-text); padding: .65rem .85rem; border-radius: 5px; }
+.cb-rank { display: flex; align-items: center; gap: .55rem; min-height: 2.2rem;
+    font-weight: 600; overflow-wrap: anywhere; }
+.cb-rank b { flex: 0 0 1.6rem; height: 1.6rem; display: grid; place-items: center;
+    border-radius: 5px; background: var(--cb-surface); color: var(--cb-muted); font-size: .8rem; }
+.cb-legend { display: flex; justify-content: space-between; gap: .65rem; flex-wrap: wrap;
+    color: var(--cb-muted); font-size: .9rem; margin: .45rem 0 .12rem; }
 .cb-dot { display: inline-block; width: .68rem; height: .68rem; border-radius: 50%; margin-right: .3rem; }
-.cb-dot.cap { background: #137768; } .cb-dot.save { background: #e4af60; }
-@media (max-width: 680px) {
-    .block-container { padding-top: 2.3rem; }
-    .cb-budget-card { min-height: 0; }
-}
+@media (max-width: 680px) { .block-container { padding-top: 2rem; } }
 </style>
 """
 
@@ -119,10 +88,24 @@ def insight(message):
 
 def metric_cards(items):
     for col, (label, value) in zip(st.columns(len(items)), items):
-        col.metric(label, value, border=True)
+        col.metric(label, value)
 
 
 def display_plot(fig):
+    fig.set_facecolor(BACKGROUND)
+    for text in fig.findobj(Text):
+        if text.get_color() in ("black", "#000000"):
+            text.set_color(NAVY)
+    for ax in fig.axes:
+        ax.set_facecolor(BACKGROUND)
+        ax.tick_params(colors=MUTED)
+        for spine in ax.spines.values():
+            spine.set_color(GRID)
+        if legend := ax.get_legend():
+            legend.get_frame().set_facecolor(BACKGROUND)
+            legend.get_frame().set_edgecolor(GRID)
+            for text in legend.get_texts():
+                text.set_color(NAVY)
     st.pyplot(fig, width="stretch")
     plt.close(fig)
 
@@ -174,7 +157,7 @@ def spending_donut(groups):
     total = sum(groups.values())
     if groups:
         ax.pie(list(groups.values()), colors=[color_map[group] for group in groups], startangle=90,
-               counterclock=False, wedgeprops={"width": .25, "edgecolor": "white", "linewidth": 2})
+               counterclock=False, wedgeprops={"width": .25, "edgecolor": BACKGROUND, "linewidth": 2})
     else:
         ax.pie([1], colors=[GRID], wedgeprops={"width": .25})
     ax.text(0, .08, money(total), ha="center", va="center", fontsize=24, weight="bold", color=NAVY)
@@ -205,7 +188,7 @@ def buffer_chart(scenarios):
     ax.bar(buffers, reserve, bottom=spending.fillna(0), width=3, color="#e4af60", label="Required reserve")
     if (~eligible).any():
         ax.scatter(buffers[~eligible], scenarios.loc[~eligible, "spending_cap_usd"],
-                   marker="x", color="#a14129", s=80, linewidth=2.3, label="Infeasible spending cap")
+                   marker="x", color="#E1997E", s=80, linewidth=2.3, label="Infeasible spending cap")
     ax.set_xticks(list(buffers), [f"{percent:g}%" for percent in buffers])
     ax.set_xlabel("Savings buffer", color=MUTED, fontsize=12)
     ax.yaxis.set_major_formatter(DOLLARS)

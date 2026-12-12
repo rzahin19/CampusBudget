@@ -93,21 +93,22 @@ def category_picker(label, options, key, *, current=None, allow_empty=False):
 def welcome():
     st.html("""
     <div class="cb-hero">
-      <div class="cb-kicker">Predict · Optimize · Act</div>
-      <h1>Build a budget you can follow.</h1>
-      <p>Start with a spending forecast or your own estimates. Set your priorities and savings goal,
-      then find practical ways to stay within your budget.</p>
+      <h1>Understand your spending. Build a budget that works for you.</h1>
+      <p>CampusBudget uses your spending history and upcoming plans to estimate your monthly expenses,
+      build a budget around your personal priorities, and suggest practical ways to reduce spending.</p>
     </div>
     """)
-    demo, personal = st.columns(2)
-    with demo.container(border=True):
-        st.subheader("Explore a sample budget")
-        st.write("Try the full experience with a simulated student's spending, bills, and campus schedule.")
-        st.button("Load Sample Student", type="primary", on_click=restart, args=(True,))
-    with personal.container(border=True):
-        st.subheader("Build your own budget")
-        st.write("Use a bank CSV or enter your own estimates. Add a calendar if it helps you plan.")
-        st.button("Create My Budget", on_click=restart, args=(False,))
+    for column, (title, description) in zip(st.columns(3, gap="large"), (
+        ("Predict", "See what you normally spend and estimate next month from your history, plans, and known costs."),
+        ("Optimize", "Set a spending goal, protect essentials, and get a budget shaped by your priorities."),
+        ("Act", "Explore practical cuts, compare scenarios, and download your budget."),
+    )):
+        column.html(f'<section class="cb-stage"><h2>{title}</h2><p>{description}</p></section>')
+    with st.container(horizontal=True):
+        st.button("Create My Budget", type="primary", on_click=restart, args=(False,))
+        st.button("Explore Sample Student", on_click=restart, args=(True,))
+    st.caption("The sample uses simulated data and demonstrates the full workflow.")
+    st.caption("CampusBudget is an educational prototype. Remove identifying details before uploading bank statements.")
     if st.session_state.workspace:
         st.button("Back to my spending history", on_click=navigate, args=(1,))
 
@@ -693,7 +694,7 @@ def spending_outlook(student):
         st.write(f"**{selected.prediction_method}**. {selected.method_reason}")
         if category in models:
             entry = diagnostics.loc[diagnostics.expense_category.eq(category)]
-            display_plot(regression_dashboard(category, models[category]))
+            display_plot(regression_dashboard(category, models[category], dark=True))
             st.dataframe(entry, hide_index=True)
             st.dataframe(coefficients.loc[coefficients.expense_category.eq(category)], hide_index=True)
             st.code(models[category].summary().as_text(), language="text")
@@ -859,7 +860,7 @@ def priority_list(student, ranking):
         return
     midpoint = (len(ranking) + 1) // 2
     for column, start, stop in zip(st.columns(2), (0, midpoint), (midpoint, len(ranking))):
-        with column.container(border=True):
+        with column:
             for index in range(start, stop):
                 name = ranking[index]
                 label, up, down = st.columns([6, 1.35, 1.35], vertical_alignment="center")
@@ -962,7 +963,6 @@ def your_budget(student):
     ranking=flexible_ranking(student,limits)
     with st.container(horizontal=True):
         st.button("Back to spending goal",on_click=navigate,args=(4,))
-    st.caption("This budget is recalculated from your saved forecast, goal, and preferences each time you open it.")
     try:
         result=optimize_budget(forecast,cap,0,ranking,limits)
     except ValueError as error:
@@ -984,7 +984,6 @@ def your_budget(student):
         st.caption((f"Available funds {money(funds)} · Planned savings {money(funds*buffer)} "
                     f"· Effective spending cap {money(cap)}").replace("$",r"\$"))
     if feasible:
-        st.success("Your target fits your current spending preferences.")
         budget_details(result,student["month"],original)
         tx=merchant_facts(clean_transactions(student["transactions"],[*BASE_CATEGORIES,*student["custom"]]))
         tx=tx[tx.date.lt(pd.Timestamp(student["month"]))]
@@ -994,7 +993,7 @@ def your_budget(student):
         recommendation_cards(suggest_actions(result.allocations,tx,matches,peers[peers.profile.eq(profile)],
                                     student["profile"],{name for name,rule in limits.items() if rule.locked is not None}),student)
     else:
-        st.error(("This goal is not achievable. "+summary["reason"]).replace("$",r"\$"))
+        st.warning(("This goal is not achievable. "+summary["reason"]).replace("$",r"\$"))
         floor=summary.get("minimum_feasible_spending_usd")
         if floor is not None:
             st.write((f"Lowest achievable spending is {money(floor)}. That is {money(max(0,floor-cap))} "

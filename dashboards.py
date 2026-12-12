@@ -8,7 +8,7 @@ import numpy as np
 from scipy.stats import probplot
 
 
-def regression_dashboard(category, model, validation_mae=None):
+def regression_dashboard(category, model, validation_mae=None, *, dark=False):
     """Plot the fitted relationship and residuals for an intercept or origin OLS fit."""
     names = [name for name in model.model.exog_names if name != "const"]
     primary = names[0]
@@ -22,30 +22,31 @@ def regression_dashboard(category, model, validation_mae=None):
     fig.suptitle(f"{category} | {mode}", fontsize=18, fontweight="bold")
     fit, residual, qq, distribution, prediction, summary = axes.flat
 
-    fit.scatter(x, actual, alpha=0.6)
+    points, line, neutral, edge = ("#46B8A5", "#E1997E", "#9CAABA", "#0F141B") if dark else (None, "#ac4b28", "#64748b", "white")
+    fit.scatter(x, actual, alpha=0.6, color=points)
     endpoints = np.array([x.min(), x.max()])
     reference = model.model.data.orig_exog.mean()
     reference[primary] = 0
-    fit.plot(endpoints, endpoints * model.params[primary] + reference @ model.params, color="#ac4b28")
-    fit.set(title="Fitted slice at other predictors’ means" if len(names) > 1 else "Observed purchases and fitted line",
+    fit.plot(endpoints, endpoints * model.params[primary] + reference @ model.params, color=line)
+    fit.set(title="Fitted slice at other predictorsâ€™ means" if len(names) > 1 else "Observed purchases and fitted line",
             xlabel=predictor, ylabel="Purchases")
 
-    residual.scatter(fitted, residuals, alpha=0.6)
-    residual.axhline(0, color="#64748b", linestyle="--")
+    residual.scatter(fitted, residuals, alpha=0.6, color=points)
+    residual.axhline(0, color=neutral, linestyle="--")
     residual.set(title="Residuals vs. fitted", xlabel="Fitted purchases", ylabel="Residual")
 
     (theoretical, ordered), (slope, intercept, _) = probplot(residuals)
-    qq.scatter(theoretical, ordered, alpha=0.7)
-    qq.plot(theoretical, slope * theoretical + intercept, color="#ac4b28")
-    qq.set(title="Normal Q–Q", xlabel="Theoretical quantile", ylabel="Ordered residual")
+    qq.scatter(theoretical, ordered, alpha=0.7, color=points)
+    qq.plot(theoretical, slope * theoretical + intercept, color=line)
+    qq.set(title="Normal Qâ€“Q", xlabel="Theoretical quantile", ylabel="Ordered residual")
 
-    distribution.hist(residuals, bins="auto", color="#307084", edgecolor="white")
-    distribution.axvline(0, color="#64748b", linestyle="--")
+    distribution.hist(residuals, bins="auto", color=points or "#307084", edgecolor=edge)
+    distribution.axvline(0, color=neutral, linestyle="--")
     distribution.set(title="Residual distribution", xlabel="Residual", ylabel="Periods")
 
-    prediction.scatter(actual, fitted, alpha=0.6)
+    prediction.scatter(actual, fitted, alpha=0.6, color=points)
     bounds = [min(0, actual.min(), fitted.min()), max(actual.max(), fitted.max())]
-    prediction.plot(bounds, bounds, color="#64748b", linestyle="--")
+    prediction.plot(bounds, bounds, color=neutral, linestyle="--")
     prediction.set(title="Actual vs. fitted", xlabel="Actual purchases", ylabel="Fitted purchases")
 
     summary.set_axis_off()
@@ -54,8 +55,8 @@ def regression_dashboard(category, model, validation_mae=None):
     score = f"Validation MAE {validation_mae:.3f}\n" if validation_mae is not None else ""
     statistics = (
         f"Observations              {int(model.nobs):>10d}\n"
-        f"{baseline} R²             {model.rsquared:>10.3f}\n"
-        f"{baseline} adjusted R²    {model.rsquared_adj:>10.3f}\n"
+        f"{baseline} RÂ²             {model.rsquared:>10.3f}\n"
+        f"{baseline} adjusted RÂ²    {model.rsquared_adj:>10.3f}\n"
         f"RMSE                      {np.sqrt(np.mean(residuals ** 2)):>10.3f}\n"
         f"{score}"
         f"F({model.df_model:.0f}, {model.df_resid:.0f})                    {model.fvalue:>10.3f}\n"
