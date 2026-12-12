@@ -15,8 +15,9 @@ def clear_calendar(student, key):
     student[key+"_revision"]=student.get(key+"_revision",0)+1
 
 
-def calendar_panel(student, key):
-    with st.expander("Optional calendar CSVs"):
+def calendar_panel(student, key, *, compact=False):
+    panel = st.popover if compact else st.expander
+    with panel("Optional calendar CSVs"):
         st.caption("Upload classified local calendar entries or use an example. Review classifications before applying activities. "
                    "Live calendar connections and AI classification are proposed future features.")
         columns=st.columns(2)
@@ -136,22 +137,26 @@ def recommendation_cards(rows, student):
         count=upcoming.loc[upcoming.start.ge(start)&upcoming.start.lt(start+pd.offsets.MonthBegin()),"category"].value_counts()
         if len(count):
             st.caption("Upcoming events · "+", ".join(f"{event}: {value}" for event,value in count.items()))
-    for row in sorted(rows,key=lambda item:-item["target"]):
-        with st.expander(f"{row['category']} · cut {money(row['target'])}",expanded=False):
-            st.write(f"Forecast {money(row['predicted'])} · Budget {money(row['recommended'])}")
-            if pd.notna(row["average"]) and row["historical_count"]:
-                st.caption(f"Observed {row['historical_count']} purchases, averaging {money(row['average'])}.")
-            if pd.notna(row["benchmark"]):
-                st.caption(f"Simulated peers averaged {money(row['benchmark'])} per purchase in this category.")
-            st.write(row["action"])
-            for note in row["context"]:st.caption(note)
-            if row["units"]:
-                st.write(f"Illustration: {row['units']} substitutions × "
-                         f"({money(row['average'])} − {money(row['alternate_cost'])}) "
-                         f"= {money(row['net_savings'])} estimated net savings.")
-                if row["replacement_category"] and row["replacement_cost"]:
-                    st.caption(f"Includes {money(row['replacement_cost'])} of added {row['replacement_category'].lower()} costs. "
-                               "Check that your budget can absorb that amount.")
-            else:
-                st.caption("No savings estimate without a supported purchase count and cost.")
-            st.write(f"**Remaining reduction: {money(row['remaining'])}**")
+    options, action = st.columns([1, 1.65], gap="large")
+    by_category = {row["category"]: row for row in sorted(rows, key=lambda item: -item["target"])}
+    category = options.selectbox("Which category would you like to reduce?", list(by_category),
+                                 format_func=lambda name: f"{name} · cut {money(by_category[name]['target'])}")
+    row = by_category[category]
+    with action:
+        st.write(f"Forecast {money(row['predicted'])} · Budget {money(row['recommended'])}")
+        if pd.notna(row["average"]) and row["historical_count"]:
+            st.caption(f"Observed {row['historical_count']} purchases, averaging {money(row['average'])}.")
+        if pd.notna(row["benchmark"]):
+            st.caption(f"Simulated peers averaged {money(row['benchmark'])} per purchase in this category.")
+        st.write(row["action"])
+        for note in row["context"]:st.caption(note)
+        if row["units"]:
+            st.write(f"Illustration: {row['units']} substitutions × "
+                     f"({money(row['average'])} − {money(row['alternate_cost'])}) "
+                     f"= {money(row['net_savings'])} estimated net savings.")
+            if row["replacement_category"] and row["replacement_cost"]:
+                st.caption(f"Includes {money(row['replacement_cost'])} of added {row['replacement_category'].lower()} costs. "
+                           "Check that your budget can absorb that amount.")
+        else:
+            st.caption("No savings estimate without a supported purchase count and cost.")
+        st.write(f"**Remaining reduction: {money(row['remaining'])}**")
