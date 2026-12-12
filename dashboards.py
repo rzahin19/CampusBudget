@@ -8,21 +8,27 @@ import numpy as np
 from scipy.stats import probplot
 
 
-def regression_dashboard(category, model, loocv_mae):
-    """Return an unsaved Matplotlib figure for a fitted Statsmodels OLS result."""
-    x = model.model.exog[:, 0]
-    predictor = model.model.exog_names[0].replace("_", " ").title()
+def regression_dashboard(category, model, validation_mae=None):
+    """Plot the fitted relationship and residuals for an intercept or origin OLS fit."""
+    names = [name for name in model.model.exog_names if name != "const"]
+    primary = names[0]
+    x = model.model.data.orig_exog[primary]
+    predictor = primary.replace("_", " ").title()
     fitted = model.fittedvalues
     actual = model.model.endog
     residuals = model.resid
     fig, axes = plt.subplots(2, 3, figsize=(14, 8), layout="constrained")
-    fig.suptitle(f"{category} | OLS through the origin", fontsize=18, fontweight="bold")
+    mode = "OLS with intercept" if model.model.k_constant else "OLS through the origin"
+    fig.suptitle(f"{category} | {mode}", fontsize=18, fontweight="bold")
     fit, residual, qq, distribution, prediction, summary = axes.flat
 
     fit.scatter(x, actual, alpha=0.6)
-    endpoints = np.array([0, x.max()])
-    fit.plot(endpoints, endpoints * model.params.iloc[0], color="#ac4b28")
-    fit.set(title="Observed purchases and fitted line", xlabel=predictor, ylabel="Purchases")
+    endpoints = np.array([x.min(), x.max()])
+    reference = model.model.data.orig_exog.mean()
+    reference[primary] = 0
+    fit.plot(endpoints, endpoints * model.params[primary] + reference @ model.params, color="#ac4b28")
+    fit.set(title="Fitted slice at other predictors’ means" if len(names) > 1 else "Observed purchases and fitted line",
+            xlabel=predictor, ylabel="Purchases")
 
     residual.scatter(fitted, residuals, alpha=0.6)
     residual.axhline(0, color="#64748b", linestyle="--")
@@ -44,19 +50,19 @@ def regression_dashboard(category, model, loocv_mae):
 
     summary.set_axis_off()
     summary.set_title("Regression statistics", loc="left")
+    baseline = "Centered" if model.model.k_constant else "Uncentered"
+    score = f"Validation MAE {validation_mae:.3f}\n" if validation_mae is not None else ""
     statistics = (
         f"Observations              {int(model.nobs):>10d}\n"
-        f"Uncentered R²             {model.rsquared:>10.3f}\n"
-        f"Uncentered adjusted R²    {model.rsquared_adj:>10.3f}\n"
+        f"{baseline} R²             {model.rsquared:>10.3f}\n"
+        f"{baseline} adjusted R²    {model.rsquared_adj:>10.3f}\n"
         f"RMSE                      {np.sqrt(np.mean(residuals ** 2)):>10.3f}\n"
-        f"Leave-one-out MAE         {loocv_mae:>10.3f}\n"
+        f"{score}"
         f"F({model.df_model:.0f}, {model.df_resid:.0f})                    {model.fvalue:>10.3f}\n"
         f"F-test p                  {model.f_pvalue:>10.3g}\n\n"
-        f"{predictor}\n"
-        f"  Coefficient             {model.params.iloc[0]:>10.3f}\n"
-        f"  Standard error          {model.bse.iloc[0]:>10.3f}\n"
-        f"  t statistic             {model.tvalues.iloc[0]:>10.3f}\n"
-        f"  t-test p                {model.pvalues.iloc[0]:>10.3g}"
+        "Term: estimate (SE); t-test p\n"
+        + "\n".join(f"{name}: {model.params[name]:.3f} ({model.bse[name]:.3f}); {model.pvalues[name]:.3g}"
+                    for name in model.params.index)
     )
     summary.text(0, 0.96, statistics, va="top", family="DejaVu Sans Mono", fontsize=10)
     return fig

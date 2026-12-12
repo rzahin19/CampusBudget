@@ -9,7 +9,8 @@ import pandas as pd
 
 from optimization import SpendingLimit
 from phase2 import FINAL_MODELS
-from prediction import ACTIVITY_COLUMNS, diagnose_models, fit_models, read_inputs, validate_activity
+from prediction import ACTIVITY_COLUMNS, read_inputs, validate_activity
+from hybrid import AVERAGE, EXTRA_ACTIVITY, PROFILE_OPTIONS, choose, fit_ols, options, predict, scores, statistics
 
 
 NON_PURCHASES = ("Income", "Transfer", "Refund", "Credit card repayment", "Review")
@@ -118,8 +119,8 @@ def calendar_periods(start, end, typical=None):
         rows.append({"period_start": start.date(), "period_days": days, **{
             column: min(days, typical.get(column, 0)) if column.endswith("_days")
             else round(typical.get(column, 0) * days / 7)
-            for column in ACTIVITY_COLUMNS
-        }})
+            for column in (*ACTIVITY_COLUMNS, *EXTRA_ACTIVITY)
+        }, "covered": False})
         start += pd.Timedelta(days=days)
     return pd.DataFrame(rows)
 
@@ -131,6 +132,7 @@ def month_bounds(value):
 
 def sample_student():
     data = read_inputs(SAMPLE_DIR)
+    profile = pd.read_csv(SAMPLE_DIR / "student_profile.csv").iloc[0]
     finances = data["january_finances"].iloc[0]
     transactions = data["historical_transactions"].assign(
         description="Simulated purchase", date=lambda rows: pd.to_datetime(rows.date).dt.date
@@ -144,6 +146,7 @@ def sample_student():
                              "amount_usd": row.fixed_january_usd})
     return {
         "sample": True, "transactions": transactions, "custom": {},
+        "profile": dict(zip(PROFILE_OPTIONS, profile.tolist())),
         "expenses": pd.DataFrame(expenses, columns=EXPENSE_COLUMNS),
         "history": data["historical_activity"].assign(period_start=lambda rows:
                                                      pd.to_datetime(rows.period_start).dt.date),
@@ -163,6 +166,7 @@ def blank_student():
     history_start = month - pd.offsets.MonthBegin(3)
     return {
         "sample": False, "transactions": pd.DataFrame(columns=TRANSACTION_COLUMNS),
+        "profile": {},
         "expenses": pd.DataFrame(columns=EXPENSE_COLUMNS), "custom": {},
         "history": calendar_periods(history_start, month),
         "future": calendar_periods(*month_bounds(month)),
@@ -205,108 +209,122 @@ def history_summary(transactions):
     return totals, monthly, weekly
 
 
-def forecast_student(student):
-    """Fit through-origin regressions on the selected calendar, with explicit fallbacks."""
-    start, end = month_bounds(student["month"])
-    history_start = pd.Timestamp(student["history_start"])
-    historical = validate_activity(student["history"], history_start, start)
-    future = validate_activity(student["future"], start, end)
-    categories = [*BASE_CATEGORIES, *student["custom"]]
-    transactions = clean_transactions(student["transactions"], categories)
-    in_window = transactions["date"].ge(history_start) & transactions["date"].lt(start)
-    if (in_window & transactions["category"].eq("Review")).any():
-        raise ValueError("Resolve the transactions marked Review in the historical period.")
-    purchases = transactions.loc[in_window & ~transactions["category"].isin(NON_PURCHASES)].copy()
-    notices = []
-    ignored = (~in_window & ~transactions["category"].isin(NON_PURCHASES)).sum()
-    if ignored:
-        notices.append(f"{ignored} purchase(s) outside the historical calendar were excluded.")
-    expenses = student["expenses"].dropna(how="all").copy()
-    if (not expenses["category"].isin(categories).all() or expenses["category"].duplicated().any()
-            or not expenses["type"].isin(CATEGORY_TYPES).all()):
-        raise ValueError("Choose a unique category and an expense type for each profile row.")
-    manual = expenses.set_index("category").to_dict("index")
-    intervals = pd.IntervalIndex.from_arrays(
-        historical["period_start"], historical["period_start"]
-        + pd.to_timedelta(historical["period_days"], unit="D"), closed="left"
-    )
-    purchases["period"] = intervals.get_indexer(purchases["date"])
-    counts = purchases.groupby(["period", "category"]).size().unstack(fill_value=0)
-    counts = counts.reindex(historical.index, fill_value=0)
-    averages = purchases.groupby("category")["amount_usd"].mean()
-    active = set(purchases.category) | set(manual) | set(student["custom"])
-    # The seven-day rows include quiet weeks and the exact number of days in boundary periods.
-    training = historical.copy()
-    specifications, fallback, rows = {}, {}, []
-    for category in categories:
-        if category not in active:
-            continue
-        setting = manual.get(category)
-        if setting is not None or category not in FINAL_MODELS and category not in student["custom"]:
-            continue
-        predictors = FINAL_MODELS.get(category, [student["custom"].get(category)])
-        predictor = predictors[0]
-        training[category] = counts[category] if category in counts else 0
-        y = training[category]
-        if predictor is None:
-            fallback[category] = "Historical frequency average"
-        elif len(training) < 6 or training[predictor].gt(0).sum() < 3 or y.gt(0).sum() < 3:
-            fallback[category] = "Historical frequency fallback"
-            notices.append(f"{category}: too few periods with activity or purchases for stable OLS.")
-        else:
-            specifications[category] = [predictor]
-    models = fit_models(training, specifications)
-    diagnostics, coefficients = pd.DataFrame(), pd.DataFrame()
-    if models:
-        diagnostics, coefficients, _ = diagnose_models(training, models)
-    missing = [name for name in FINAL_MODELS if name not in active]
-    if missing:
-        notices.append("No historical purchases or expense entry for: " + ", ".join(missing) + ".")
+def validate_schedule(activity, start, end):
+    validated = validate_activity(activity, start, end)
+    for name in EXTRA_ACTIVITY:
+        values = pd.to_numeric(validated[name], errors="coerce")
+        if values.isna().any() or not values.mod(1).eq(0).all() or not values.between(0, validated.period_days).all():
+            raise ValueError(f"{name.replace('_', ' ').capitalize()} must be whole days within each period.")
+    if validated.campus_driving_days.gt(validated.driving_days).any():
+        raise ValueError("Days driving to campus cannot exceed all driving days.")
+    return validated
 
+
+def forecast_student(student, evidence=None):
+    start, end = month_bounds(student["month"])
+    history = validate_schedule(student["history"], student["history_start"], start)
+    future = validate_schedule(student["future"], start, end)
+    categories = [*BASE_CATEGORIES, *student["custom"]]
+    tx = clean_transactions(student["transactions"], categories)
+    intervals = pd.IntervalIndex.from_arrays(
+        history.period_start, history.period_start + pd.to_timedelta(history.period_days, unit="D"),
+        closed="left",
+    )
+    tx["period"] = intervals.get_indexer(tx.date)
+    confirmed = history.index[history.covered.eq(True)]
+    included = tx.period.isin(confirmed)
+    if (included & tx.category.eq("Review")).any():
+        raise ValueError("Resolve transactions marked Review in confirmed statement periods.")
+    purchases = tx.loc[included & ~tx.category.isin(NON_PURCHASES)]
+    training = history.loc[confirmed].copy()
+    counts = purchases.groupby(["period", "category"]).size().unstack(fill_value=0)
+    for category in categories:
+        training[category] = counts[category].reindex(confirmed, fill_value=0) if category in counts else 0
+    days = int(training.period_days.sum())
+    notices = [f"Statement coverage: {days} confirmed days across {len(training)} of {len(history)} periods."]
+    if history.covered.ne(True).any():
+        notices.append("Unconfirmed statement periods were excluded, including transactions dated within them.")
+    if days < 90:
+        notices.append("Less than 90 confirmed days. Forecasts use historical averages where purchase data are available. "
+                       "Aim for three months of complete statements, preferably six or more.")
+    elif days < 180:
+        notices.append("Six months or more of confirmed statements is recommended for stronger estimates.")
+    expenses = student["expenses"].dropna(how="all")
+    if not expenses.category.isin(categories).all() or expenses.category.duplicated().any() or not expenses.type.isin(CATEGORY_TYPES).all():
+        raise ValueError("Choose a unique category and valid expense type for every expense.")
+    manual = expenses.set_index("category").to_dict("index")
+    active = set(purchases.category) | set(manual) | set(student["custom"])
+    split = max(0, len(training) - (5 if student["sample"] else 4))
+    development, holdout = training.iloc[:split], training.iloc[split:]
+    can_select = days >= 90 and len(development) >= 12
+    forecast_rows, models, fit_rows, coefficient_rows = [], {}, [], []
+    candidate_rows, holdout_rows, historical_rows, holdout_errors = [], [], [], []
     for category in categories:
         if category not in active:
             continue
         setting = manual.get(category, {})
         kind = setting.get("type")
-        cost = averages.get(category, np.nan)
+        amounts = purchases.loc[purchases.category.eq(category), "amount_usd"]
+        cost = amounts.mean()
         frequency = np.nan
-        purchase_rows = purchases.loc[purchases["category"].eq(category)]
+        rationale = ""
+        method = ""
         if kind in ("Fixed", "Planned"):
-            amount = pd.to_numeric(setting.get("amount_usd"), errors="coerce")
+            amount = pd.to_numeric(setting["amount_usd"], errors="coerce")
             if not np.isfinite(amount) or amount < 0:
                 raise ValueError(f"Enter a nonnegative USD amount for {category}.")
-            method = f"{kind} expense"
-        elif category in models:
-            model = models[category]
-            raw = model.predict(future[model.model.exog_names])
-            frequency = raw.clip(lower=0).sum()
-            amount = frequency * cost
-            method = "Activity regression"
-            if raw.lt(0).any():
-                notices.append(f"{category}: negative period predictions were set to zero.")
-        elif category in fallback:
-            frequency = len(purchase_rows) / historical.period_days.sum() * future.period_days.sum()
-            amount = frequency * cost if pd.notna(cost) else 0.0
-            method = fallback[category]
-            if len(purchase_rows) == 0:
-                notices.append(f"{category}: no historical purchases. Its estimate is $0.")
+            method, rationale = f"{kind} expense", "Uses the amount entered in the expense plan."
+        elif not days:
+            amount, method, rationale = 0.0, "No confirmed history", "Confirm statement coverage or enter a known amount."
         else:
-            months = pd.period_range(history_start, start - pd.Timedelta(days=1), freq="M")
-            monthly = purchase_rows.groupby(purchase_rows["date"].dt.to_period("M"))["amount_usd"].sum()
-            amount = monthly.reindex(months, fill_value=0).mean()
-            method = "Historical monthly spending"
-            if purchase_rows.empty:
-                notices.append(f"{category}: no historical purchases. Its estimate is $0.")
-            elif history_start.day != 1:
-                notices.append(f"{category}: its monthly average includes a partial first month.")
-        rows.append({"expense_category": category, "prediction_method": method,
-                     "historical_average_transaction_cost_usd": cost,
-                     "predicted_january_purchase_frequency": frequency,
-                     "predicted_january_expenditure_usd": amount,
-                     "default_locked": category in BASE_CATEGORIES[-5:] or kind in ("Fixed", "Planned")})
-    if not rows:
-        raise ValueError("Add historical purchases or enter fixed/planned expenses first.")
-    return pd.DataFrame(rows), models, diagnostics, coefficients, notices
+            options_for_category = options(category, student) if kind != "Historical" else [AVERAGE]
+            method, rationale = AVERAGE.name, "Length-adjusted purchase rate on confirmed statement days."
+            chosen = AVERAGE
+            if can_select:
+                chosen, candidates = choose(development, category, options_for_category)
+                candidate_rows.extend(candidates)
+                if chosen != AVERAGE:
+                    rationale = "Improved chronological development MAE without a worse RMSE under the selection rules."
+                elif len(options_for_category) > 1:
+                    rationale = "Activity candidates did not pass the evidence, diagnostics and validation requirements."
+                else:
+                    rationale = "Routine expense, explicit historical choice, or no relevant activity input."
+                for candidate in (AVERAGE, chosen) if chosen != AVERAGE else (AVERAGE,):
+                    tested = predict(development, holdout, category, candidate)
+                    for index, value in tested.items():
+                        holdout_rows.append({"category": category, "method": candidate.name,
+                                             "period_start": holdout.at[index, "period_start"],
+                                             "observed_purchases": holdout.at[index, category], "predicted_purchases": value})
+                    mae, rmse = scores(holdout[category], tested)
+                    holdout_errors.append({"category": category, "method": candidate.name, "mae": mae, "rmse": rmse})
+            elif len(options_for_category) > 1:
+                rationale = "Too little confirmed coverage for development, chronological validation and holdout."
+            projected = predict(training, future, category, chosen)
+            frequency = projected.sum()
+            amount = frequency * cost if len(amounts) else 0.0
+            method = chosen.name.replace("_", " ")
+            if chosen.method.startswith("OLS"):
+                model = fit_ols(training, category, chosen)
+                models[category] = model
+                fit_rows.append({"expense_category": category, **statistics(model, chosen)})
+                coefficient_rows.extend({"expense_category": category, "term": term, "coefficient": model.params[term],
+                                         "standard_error": model.bse[term], "t_test_p": model.pvalues[term]}
+                                        for term in model.params.index)
+        historical_rows.append({"expense_category": category, "confirmed_days": days,
+                                "observed_purchases": len(amounts), "historical_spending_usd": amounts.sum(),
+                                "average_cost_usd": cost})
+        forecast_rows.append({"expense_category": category, "prediction_method": method, "method_reason": rationale,
+                              "historical_average_transaction_cost_usd": cost,
+                              "predicted_january_purchase_frequency": frequency,
+                              "predicted_january_expenditure_usd": amount,
+                              "default_locked": category in BASE_CATEGORIES[-5:] or kind in ("Fixed", "Planned")})
+    if not forecast_rows:
+        raise ValueError("Add historical purchases and confirm statement coverage, or enter fixed/planned expenses first.")
+    if evidence is not None:
+        evidence.update(training=training, candidates=pd.DataFrame(candidate_rows),
+                        holdout_predictions=pd.DataFrame(holdout_rows), holdout_metrics=pd.DataFrame(holdout_errors),
+                        history_summary=pd.DataFrame(historical_rows))
+    return pd.DataFrame(forecast_rows), models, pd.DataFrame(fit_rows), pd.DataFrame(coefficient_rows), notices
 
 
 def default_rule_table(forecast, sample):
