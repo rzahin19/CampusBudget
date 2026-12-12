@@ -139,7 +139,7 @@ def recommendation_cards(rows, allocation):
         action, numbers = st.columns([1.4, 1], gap="large")
         with action:
             st.text(row["category"])
-            st.caption(f"{money(row['predicted'])} projected · {money(row['recommended'])} budgeted")
+            st.text(f"{money(row['predicted'])} projected · {money(row['recommended'])} budgeted")
             if row["units"]:
                 st.write(row["action"] + f". Try {row['units']} substitution{'s' if row['units'] != 1 else ''}.")
             else:
