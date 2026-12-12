@@ -6,8 +6,8 @@ import pandas as pd
 import streamlit as st
 
 from presentation import (
-    GROUPS, PALETTE, STYLE, buffer_chart, display_plot, heading,
-    insight, metric_cards, money, section, shadow_chart, spend_chart, spending_donut, spending_groups,
+    STYLE, buffer_chart, display_plot, heading,
+    insight, metric_cards, money, section, shadow_chart, spend_chart,
 )
 from dashboards import regression_dashboard
 from optimization import optimize_budget
@@ -19,7 +19,7 @@ from budget_actions import forecast_overrides, recommendations as suggest_action
 from calendar_context import DATA, benchmark, historical_matches, import_activities, merchant_facts
 from release_interface import calendar_panel, history_insights, period_context, recommendation_cards
 from monthly_planning import allocate_month
-from guided_planning import (complete_month_history, effective_cap, protection_floors,
+from guided_planning import (complete_month_history, effective_cap,
                              spending_goal_inputs, step_weeks)
 from student_forecasting import (
     BASE_CATEGORIES, CATEGORY_TYPES, NON_PURCHASES, activity_scenarios, blank_student, calendar_periods,
@@ -610,74 +610,48 @@ def forecast_editor(student, original):
                      hide_index=True,column_config={"Original":USD,"Your estimate":USD})
 
 
-def forecast_sensitivity(student, forecast, models, evidence):
-    st.subheader("What if my month goes differently?")
-    controls, results = st.columns([1, 1.65], gap="large")
-    with controls:
-        st.caption("Compare the plan as entered with less or more activity. For example, 20% changes a planned 5 driving days "
-                   "to 4 or 6 in the scenario calculation. These are illustrations, without estimated confidence levels.")
-        inputs=sorted({field for spec in evidence["activity_specs"].values() for field in spec.predictors})
-        if inputs:
-            st.caption("Activity varied: "+", ".join(activity_label(x).lower() for x in inputs)+".")
-        if not evidence["activity_specs"]:
-            st.info("Your current forecast has no activity-based models. The scenarios have the same spending.")
-        key = f"activity_sensitivity_{st.session_state.workspace}"
-        adjustment = st.slider("Change planned activity up and down by", 0, 100, 20, step=1, format="%d%%", key=key)
-        st.button("Show base activity only",key=f"{key}_base",on_click=st.session_state.__setitem__,args=(key,0))
-        st.caption("Fixed expenses, manual estimates, and historical averages stay the same. Activity rates can also stay the same "
-                   "when a week still contains activity. Your manual overrides stay in place in every scenario.")
-    scenarios = activity_scenarios(forecast, models, evidence, adjustment / 100)
-    scenarios = {name:adjustable_forecast(student,table) for name,table in scenarios.items()}
-    categories = pd.DataFrame({
-        label: rows.set_index("expense_category").predicted_january_expenditure_usd
-        for label, rows in scenarios.items()
-    })
-    totals = categories.sum()
-    values={
-        "Scenario": totals.index,
-        "Predicted spending": totals.values,
-        "Change from base": (totals - totals["Base case"]).values,
-    }
-    if student.get("finance_enabled",False):
-        values["Funds before savings minus forecast"]=(student["funds"]+student["income"]-totals).values
-    with results:
-        st.dataframe(pd.DataFrame(values),hide_index=True,column_config={
-            name:SIGNED_USD for name in values if name!="Scenario"})
-        categories["Lower vs. base"] = categories["Lower activity"] - categories["Base case"]
-        categories["Higher vs. base"] = categories["Higher activity"] - categories["Base case"]
-        affected=categories.loc[categories[["Lower vs. base","Higher vs. base"]].abs().max(axis=1).gt(.005)]
-        if not affected.empty:
-            st.dataframe(affected.rename_axis("Affected category").reset_index(), hide_index=True,
-                         column_config={column: SIGNED_USD for column in affected})
-    if st.checkbox("Evaluate budget under all three scenarios", key=f"{key}_optimizer"):
-        st.caption("Each scenario uses the saved spending target and preferences. If you haven't set a target, it uses the base forecast.")
-        try:
-            cap=budget_cap(student,totals["Base case"])
-            budgets={}
-            for name,table in scenarios.items():
-                limits=goal_rules(student,table)
-                budgets[name]=optimize_budget(table,cap,0,flexible_ranking(student,limits),limits)
-        except ValueError as error:
-            st.error(str(error))
-            return
-        st.dataframe(pd.DataFrame({
-            "Scenario": label,
-            "Feasible": result.summary["feasible"],
-            "Recommended spending": result.summary.get("optimized_total_usd"),
-            "Reason": result.summary["reason"],
-        } for label, result in budgets.items()), hide_index=True,
-            column_config={"Recommended spending": USD})
+def activity_sensitivity(student, original, models, evidence, cap):
+    st.subheader("If your activity changes")
+    st.caption("Compare 15% less or more planned activity, within the available days. Fixed costs, historical averages "
+               "and your overrides stay in place. These scenarios are illustrative.")
+    scenarios = activity_scenarios(original, models, evidence, .15)
+    amounts = {}
+    rows = []
+    labels = ("Lower activity (−15%)", "Expected activity", "Higher activity (+15%)")
+    for label, table in zip(labels, scenarios.values()):
+        forecast = adjustable_forecast(student, table)
+        amounts[label] = forecast.set_index("expense_category").predicted_january_expenditure_usd
+        limits = goal_rules(student, forecast)
+        ranking = [name for name in student["order"] if name in limits and limits[name].locked is None]
+        result = optimize_budget(forecast, cap, 0, ranking, limits)
+        rows.append({"Activity": label, "Projected spending": amounts[label].sum(),
+                     "Target achievable": "Yes" if result.summary["feasible"] else "No",
+                     "Reason": result.summary["reason"] or "Within current limits"})
+    base = amounts[labels[1]]
+    for row in rows:
+        row["Change from expected"] = row["Projected spending"] - base.sum()
+    st.dataframe(pd.DataFrame(rows), hide_index=True, column_order=(
+        "Activity", "Projected spending", "Change from expected", "Target achievable", "Reason"),
+        column_config={"Projected spending": USD, "Change from expected": SIGNED_USD})
+    changes = pd.DataFrame({"Lower activity": amounts[labels[0]] - base,
+                            "Higher activity": amounts[labels[2]] - base})
+    changes = changes.loc[changes.abs().max(axis=1).gt(.005)]
+    if changes.empty:
+        st.caption("Projected spending stays the same across these activity scenarios.")
+    else:
+        st.caption("Categories with a change in projected spending")
+        st.dataframe(changes.rename_axis("Category").reset_index(), hide_index=True,
+                     column_config={name: SIGNED_USD for name in changes})
 
 
 def spending_outlook(student):
     month = pd.Timestamp(student["month"]).strftime("%B %Y")
     heading("Review your spending outlook", "See what is likely to change, then adjust any category you know will cost more or less.", month)
-    evidence = {}
-    computed = current_forecast(student, evidence)
+    computed = current_forecast(student)
     if computed is None:
         continue_button("Continue to your spending goal", 4, "Fix the forecast issue before continuing.")
         return
-    forecast, models, diagnostics, coefficients, notices = computed
+    forecast = computed[0]
     headline, breakdown = st.container(), st.container()
     forecast_table, editor = st.columns([1.85,1], gap="large")
     with editor:
@@ -737,84 +711,64 @@ def spending_outlook(student):
     forecast_table.subheader("Forecast by category")
     forecast_table.dataframe(comparison.rename_axis("Category").reset_index(),hide_index=True,height=325,
                              column_config={"Historical monthly average":USD,"Projected spending":USD})
-    if kinds.str.startswith(("Fixed","Planned")).any():
-        st.caption("Known bills and one-time expenses use this month's amounts. They can differ from what appeared in historical statements.")
     continue_button("Continue to your spending goal", 4)
-    if not forecast.empty and "activity_specs" in evidence:
-        forecast_sensitivity(student, forecast, models, evidence)
 
-    with st.expander("Forecast breakdown and validation"):
-        groups = spending_groups(spending)
-        group_tab, detail_tab, performance_tab = st.tabs(["Spending groups", "Forecast details", "Validation results"])
-        with group_tab:
-            chart, details = st.columns([1.15, .85])
-            with chart:
-                display_plot(spending_donut(groups))
-            with details:
-                st.subheader("Spending groups")
-                colors = dict(zip([*GROUPS, "Other"], PALETTE))
-                for name, amount in groups.items():
-                    st.html(f'<div class="cb-legend"><span><i class="cb-dot" style="background:{colors[name]}"></i>'
-                            f'{escape(name)}</span><b>{money(amount)}</b></div>')
-                largest = spending[spending.gt(0)].nlargest(3)
-                if not largest.empty:
-                    st.markdown("**Largest expenses**")
-                    for category, amount in largest.items():
-                        st.text(f"{category} · {money(amount)}")
-                else:
-                    st.caption("No spending is forecast for the current plan.")
-            st.subheader("Predicted spending by category")
-            spend_chart(spending)
+def forecast_statistics(student, computed, forecast, evidence):
+    original, models, diagnostics, coefficients, notices = computed
+    st.subheader("Forecasting methods")
+    st.caption("CampusBudget uses personal spending averages, purchase rates adjusted for activity, and ordinary least squares "
+               "regression when it beats the historical-average benchmark on time-ordered development validation. Known expenses "
+               "and manual estimates use the amount entered. The bundled student and population benchmarks are simulated.")
+    specs = evidence.get("activity_specs", {})
+    table = forecast.set_index("expense_category")
+    baseline = original.set_index("expense_category").predicted_january_expenditure_usd
+    overrides = override_map(student)
+    st.dataframe(pd.DataFrame([
+        {"Category": category,
+         "Method": row.prediction_method,
+         "Predictor": ", ".join(map(activity_label, specs[category].predictors)) if category in specs else "—",
+         "Expected purchases": row.predicted_january_purchase_frequency,
+         "Average purchase cost": row.historical_average_transaction_cost_usd,
+         "Original forecast": baseline.get(category),
+         "Projected spending": row.predicted_january_expenditure_usd,
+         "Reason": (f"Your estimate replaces the forecast from this method. {row.method_reason}"
+                    if overrides.get(category) is not None else row.method_reason)}
+        for category, row in table.iterrows()
+    ]), hide_index=True, column_config={"Projected spending": USD, "Original forecast": USD,
+                 "Average purchase cost": USD, "Expected purchases": ESTIMATE})
 
-        with detail_tab:
-            st.caption("Expected purchases can be fractional because they are averages across possible outcomes.")
-            sources=forecast.set_index("expense_category").predicted_january_expenditure_usd
-            comparison=edited.assign(original_usd=edited.expense_category.map(sources),
-                origin=edited.expense_category.map(lambda name:"User override" if override_map(student).get(name) is not None else "Original forecast"))
-            st.dataframe(comparison.rename(columns={
-                "expense_category": "Category", "prediction_method": "Method",
-                "historical_average_transaction_cost_usd": "Average cost",
-                "predicted_january_purchase_frequency": "Expected purchases",
-                "predicted_january_expenditure_usd": "Your forecast", "original_usd":"Original forecast","origin":"Source",
-            }).drop(columns="default_locked"), hide_index=True,
-                column_config={"Average cost": USD, "Your forecast": USD, "Original forecast":USD, "Expected purchases": ESTIMATE})
-        with performance_tab:
-            st.caption("Aggregate variable-spending errors from the earlier simulated comparison. December was previously examined. "
-                       "These dollar errors are separate from the individual regressions’ R² values.")
-            performance=pd.read_csv(DATA/"forecast_evaluation.csv")
-            st.dataframe(performance.rename(columns={"stage":"Evaluation period","method":"Method","mae":"MAE ($)",
-                         "rmse":"RMSE ($)","bias":"Bias ($)","benchmark_oos_r2":"Benchmark-relative R²"}),hide_index=True)
-    if notices:
-        with st.expander("Forecast notes"):
-            for notice in notices:
-                st.warning(notice)
-    if forecast.empty or "history_summary" not in evidence:
-        return
-    with st.expander("Model diagnostics", expanded=False):
+    if models:
+        st.subheader("Regression diagnostics")
         st.caption("Centered R² uses a mean-only baseline. Through-origin models report uncentered R². "
-                   "Chronological holdout errors are in purchases per period.")
-        other=forecast.loc[~forecast.expense_category.isin(models),"expense_category"].tolist()
-        st.caption("Choose a fitted regression to see its plots and statistics, or check how another category is estimated.")
-        available=list(models)+other
-        category=st.selectbox("Diagnostic category",available,key=f"diagnostic_category_{st.session_state.workspace}")
-        selected = forecast.set_index("expense_category").loc[category]
-        st.write(f"**{selected.prediction_method}**. {selected.method_reason}")
-        if category in models:
-            entry = diagnostics.loc[diagnostics.expense_category.eq(category)]
-            display_plot(regression_dashboard(category, models[category], dark=True))
-            st.dataframe(entry, hide_index=True)
-            st.dataframe(coefficients.loc[coefficients.expense_category.eq(category)], hide_index=True)
-            st.code(models[category].summary().as_text(), language="text")
-        else:
-            rows = evidence["history_summary"].set_index("expense_category")
-            if category in rows.index:
-                row = rows.loc[category]
-                metric_cards([("Confirmed historical days", str(int(row.confirmed_days))),
-                              ("Historical purchases", str(int(row.observed_purchases))),
-                              ("Historical spending", money(row.historical_spending_usd))])
-        holdout = evidence["holdout_metrics"]
-        if not holdout.empty:
-            st.dataframe(holdout.loc[holdout.category.eq(category), ["method", "mae", "rmse"]], hide_index=True)
+                   "Validation MAE and RMSE below are in purchases per period.")
+        category = st.selectbox("Diagnostic category", list(models), key=f"diagnostic_category_{st.session_state.workspace}")
+        model = models[category]
+        terms = [f"{value:+.6f}" if name == "const" else f"{value:+.6f} × {activity_label(name).lower()}"
+                 for name, value in model.params.items()]
+        st.text("Predicted purchases = " + " ".join(terms).lstrip("+"))
+        display_plot(regression_dashboard(category, model, dark=True))
+        st.dataframe(diagnostics.loc[diagnostics.expense_category.eq(category)], hide_index=True)
+        st.dataframe(coefficients.loc[coefficients.expense_category.eq(category)], hide_index=True)
+    else:
+        st.caption("This forecast has no fitted regressions. The table explains the method used for each category.")
+    holdout = evidence.get("holdout_metrics", pd.DataFrame())
+    if not holdout.empty:
+        st.subheader("Chronological holdout and historical-average benchmark")
+        st.dataframe(holdout.rename(columns={"category":"Category", "method":"Method", "mae":"MAE", "rmse":"RMSE"}),
+                     hide_index=True)
+    candidates = evidence.get("candidates", pd.DataFrame())
+    if not candidates.empty:
+        with st.expander("Development model selection"):
+            st.dataframe(candidates, hide_index=True)
+    st.subheader("Aggregate forecast validation")
+    st.caption("Dollar errors from the prior simulated comparison. December was previously examined.")
+    performance = pd.read_csv(DATA / "forecast_evaluation.csv")
+    st.dataframe(performance.rename(columns={"stage":"Evaluation period", "method":"Method", "mae":"MAE ($)",
+                 "rmse":"RMSE ($)", "bias":"Bias ($)", "benchmark_oos_r2":"Benchmark-relative R²"}), hide_index=True)
+    if notices:
+        with st.expander("Data coverage notes"):
+            for notice in notices:
+                st.caption(notice)
 
 
 def swap_priority(student, category, neighbor):
@@ -904,9 +858,7 @@ def spending_goal(student):
         st.button("Back to spending outlook",on_click=navigate,args=(3,))
         return
     projected=forecast.predicted_january_expenditure_usd.sum()
-    observed=observed_months(student)
-    metric_cards([("Historical monthly average",money(observed.sum(axis=1).mean()) if len(observed) else "—"),
-                  ("Projected spending",money(projected))])
+    st.metric("Projected spending", money(projected))
     key=f"goal_{st.session_state.workspace}_{student['month']}_{projected:.6f}_{student.get('goal_revision',0)}"
     inputs, summary = st.columns([1.85,1],gap="large")
     with inputs:
@@ -1032,7 +984,7 @@ def budget_details(result, month, original=None):
         insight("Start by reducing " + ", ".join(savings) + ".")
 
 
-def budget_scenarios(scenarios, result):
+def buffer_sensitivity(scenarios):
     if scenarios is not None:
         with st.expander("Compare savings buffers"):
             st.caption("Each case keeps your spending goal. The cap is the lower of your target and available money after savings.")
@@ -1045,26 +997,58 @@ def budget_scenarios(scenarios, result):
                 "required_reserve_usd": "Reserve", "feasible": "Feasible", "reason": "Reason",
             }), hide_index=True, column_config={"Spending cap": USD, "Recommended": USD, "Reserve": USD,
                                                "Buffer (%)": PERCENT})
-    with st.expander("Advanced Optimization Diagnostics"):
-        summary = result.summary
-        if result.allocations is not None:
-            st.text(f"Budget constraint is {'binding' if summary['budget_binding'] else 'not binding'}.\n"
-                    f"Slack: {money(summary['budget_slack_usd'])}\n"
-                    f"Weighted reduction objective: {summary['weighted_reduction_objective']:,.2f}\n"
-                    f"Local shadow price per extra dollar of spending cap: {summary['budget_shadow_price']:,.2f}")
-            st.dataframe(result.allocations[["expense_category", "effective_minimum_usd", "effective_maximum_usd",
-                                             "binding_constraints"]], hide_index=True)
-        else:
-            st.caption("The current constraints have no feasible solution.")
-        if scenarios is not None:
-            st.caption("Each buffer is solved separately. Shadow prices apply locally at each feasible spending cap.")
+            st.caption("Shadow prices apply locally at each feasible spending cap.")
             display_plot(shadow_chart(scenarios))
+
+def target_sensitivity(forecast, target, finance_enabled, funds, buffer, ranking, limits):
+    st.subheader("If your spending target changes")
+    st.caption("Compare a 10% lower and higher target. Your activity plan, category limits and any savings buffer stay the same.")
+    rows = []
+    allocations = {}
+    for label, factor in (("Lower target (−10%)", .9), ("Selected target", 1), ("Higher target (+10%)", 1.1)):
+        amount = target * factor
+        cap = effective_cap(amount, finance_enabled, funds, buffer)
+        result = optimize_budget(forecast, cap, 0, ranking, limits)
+        summary = result.summary
+        rows.append({"Scenario": label, "Target": amount, "Effective cap": cap, "Achievable": summary["feasible"],
+                     "Recommended spending": summary.get("optimized_total_usd"),
+                     "Reduction": summary.get("total_reduction_usd"), "Reason": summary["reason"]})
+        if result.allocations is not None:
+            allocations[label] = result.allocations.set_index("expense_category").optimized_spending_usd
+    st.dataframe(pd.DataFrame(rows), hide_index=True, column_config={
+        name: USD for name in ("Target", "Effective cap", "Recommended spending", "Reduction")})
+    if allocations:
+        with st.expander("Category allocations by target"):
+            details = pd.DataFrame(allocations).rename_axis("Category").reset_index()
+            st.dataframe(details, hide_index=True, column_config={name: USD for name in allocations})
+
+
+def optimization_statistics(result, ranking):
+    st.subheader("Optimization model")
+    st.caption("Each decision variable is recommended spending for a category. The solver minimizes the sum of "
+               "priority weight × (projected spending − recommended spending), subject to category bounds and the spending cap. "
+               "Higher weights protect higher priorities. Locked expenses have no priority weight because their amounts are fixed.")
+    summary = result.summary
+    metric_cards([("Effective spending cap", money(summary["spending_cap_usd"])),
+                  ("Minimum feasible budget", money(summary["minimum_feasible_spending_usd"])),
+                  ("Weighted reduction", f"{summary['weighted_reduction_objective']:,.2f}")])
+    st.caption(f"The spending cap is {'binding' if summary['budget_binding'] else 'not binding'}. "
+               f"An additional dollar of cap would locally avoid {summary['budget_shadow_price']:,.2f} units of weighted reduction.")
+    priorities = {name: index for index, name in enumerate(ranking, 1)}
+    table = result.allocations.assign(Priority=lambda rows: rows.expense_category.map(priorities).astype("Int64"))
+    columns = {"expense_category": "Category", "Priority": "Priority", "priority_weight": "Weight",
+               "optimized_spending_usd": "Recommended spending",
+               "effective_minimum_usd": "Minimum", "effective_maximum_usd": "Maximum",
+               "binding_constraints": "Binding restrictions"}
+    st.dataframe(table[list(columns)].rename(columns=columns), hide_index=True,
+                 column_config={"Recommended spending": USD, "Minimum": USD, "Maximum": USD})
 
 
 def your_budget(student):
     month = pd.Timestamp(student["month"]).strftime("%B %Y")
     heading("Your personalized budget", "See what to spend and where you could cut to reach your goal.", month)
-    computed = current_forecast(student)
+    evidence = {}
+    computed = current_forecast(student, evidence)
     if computed is None:
         continue_button("Return to Plan Your Month", 2)
         return
@@ -1098,70 +1082,39 @@ def your_budget(student):
     if feasible and not st.session_state.get("guided_complete",False):
         st.session_state.guided_complete=True
         st.rerun()
-    cards=[("Original forecast",money(original.predicted_january_expenditure_usd.sum()) if not original.empty else "—")]
-    if not original.equals(forecast):
-        cards.append(("Your adjusted forecast",money(projected)))
-    cards.extend([("Spending target",money(target)),
-                  ("Recommended spending",money(summary["optimized_total_usd"]) if feasible else "—"),
-                  ("Expected reduction",money(max(0,summary["total_reduction_usd"])) if feasible else "—")])
-    metric_cards(cards)
+    if not feasible:
+        st.warning(("This goal is not achievable. " + summary["reason"]).replace("$", r"\$"))
+        return
+    overview, scenarios, statistics = st.tabs(["Budget Overview", "Scenario Analysis", "Model Statistics"])
+    buffers = None
     if finance_enabled:
-        st.caption((f"Available funds {money(funds)} · Planned savings {money(funds*buffer)} "
-                    f"· Effective spending cap {money(cap)}").replace("$",r"\$"))
-    if feasible:
-        budget_details(result,student["month"],original)
-        tx=merchant_facts(clean_transactions(student["transactions"],[*BASE_CATEGORIES,*student["custom"]]))
-        tx=tx[tx.date.lt(pd.Timestamp(student["month"]))]
-        matches=historical_matches(tx,student.get("personal_calendar",pd.DataFrame()),student["month"])
-        peers=benchmark()
-        profile=student.get("student_type","All simulated students")
-        recommendation_cards(suggest_actions(result.allocations,tx,matches,peers[peers.profile.eq(profile)],
-                                    student["profile"],{name for name,rule in limits.items() if rule.locked is not None}),student)
-    else:
-        st.warning(("This goal is not achievable. "+summary["reason"]).replace("$",r"\$"))
-        floor=summary.get("minimum_feasible_spending_usd")
-        if floor is not None:
-            st.write((f"Lowest achievable spending is {money(floor)}. That is {money(max(0,floor-cap))} "
-                      "above the effective spending cap.").replace("$",r"\$"))
-            with st.expander("What is preventing a lower budget?",expanded=True):
-                st.caption("These amounts come from protected spending, minimums, and limits on how much you are willing to cut.")
-                st.dataframe(pd.DataFrame(protection_floors(forecast,limits)),hide_index=True,
-                             column_config={"Required spending":USD})
-        else:
-            st.caption("The named limits conflict with each other. Review them in Advanced preferences before trying again.")
-    with st.expander("What if I change my spending target?"):
-        st.caption("These alternatives keep your priorities, restrictions, and any savings buffer. Your saved goal stays in place.")
-        floor = summary.get("minimum_feasible_spending_usd")
-        if floor is not None:
-            st.text(f"Lowest achievable spending: {money(floor)}")
-        alternatives = {}
-        rows=[]
-        for amount in sorted({max(0,target-50),target,target+50}):
-            alternative=effective_cap(amount,finance_enabled,funds,buffer)
-            scenario=optimize_budget(forecast,alternative,0,ranking,limits)
-            outcome=scenario.summary
-            if scenario.allocations is not None:
-                alternatives[money(amount)] = scenario.allocations
-            rows.append({"Target":amount,"Effective cap":alternative,"Possible":outcome["feasible"],
-                         "Budget":outcome.get("optimized_total_usd"),"Reduction":outcome.get("total_reduction_usd"),
-                         "Reason":outcome["reason"]})
-        st.dataframe(pd.DataFrame(rows),hide_index=True,column_config={name:USD for name in ("Target","Effective cap","Budget","Reduction")})
-        if alternatives:
-            category_amounts = pd.concat({
-                label: allocation.set_index("expense_category").optimized_spending_usd
-                for label, allocation in alternatives.items()
-            }, axis=1)
-            st.dataframe(category_amounts.rename_axis("Category").reset_index(), hide_index=True,
-                         column_config={label: USD for label in alternatives})
-    if finance_enabled:
-        sensitivity=[]
+        rows = []
         for level in BUFFERS:
-            alternative=effective_cap(target,True,funds,level)
-            outcome=optimize_budget(forecast,alternative,0,ranking,limits).summary
-            sensitivity.append({**outcome,"buffer_fraction":level,"required_reserve_usd":funds*level})
-        budget_scenarios(pd.DataFrame(sensitivity),result)
-    else:
-        budget_scenarios(None,result)
+            alternative = effective_cap(target, True, funds, level)
+            outcome = optimize_budget(forecast, alternative, 0, ranking, limits).summary
+            rows.append({**outcome, "buffer_fraction": level, "required_reserve_usd": funds * level})
+        buffers = pd.DataFrame(rows)
+    with overview:
+        metric_cards([("Projected spending", money(projected)),
+                      ("Recommended spending", money(summary["optimized_total_usd"])),
+                      ("Spending reduction", money(max(0, summary["total_reduction_usd"])))])
+        if finance_enabled:
+            st.text(f"Available funds {money(funds)} · Planned savings {money(funds * buffer)}")
+        budget_details(result, student["month"], original)
+        tx = merchant_facts(clean_transactions(student["transactions"], [*BASE_CATEGORIES, *student["custom"]]))
+        tx = tx[tx.date.lt(pd.Timestamp(student["month"]))]
+        matches = historical_matches(tx, student.get("personal_calendar", pd.DataFrame()), student["month"])
+        peers = benchmark()
+        profile = student.get("student_type", "All simulated students")
+        recommendation_cards(suggest_actions(result.allocations, tx, matches, peers[peers.profile.eq(profile)],
+                                    student["profile"], {name for name, rule in limits.items() if rule.locked is not None}), student)
+    with scenarios:
+        activity_sensitivity(student, original, computed[1], evidence, cap)
+        target_sensitivity(forecast, target, finance_enabled, funds, buffer, ranking, limits)
+        buffer_sensitivity(buffers)
+    with statistics:
+        forecast_statistics(student, computed, forecast, evidence)
+        optimization_statistics(result, ranking)
 
 
 def main():

@@ -339,11 +339,16 @@ def activity_scenarios(forecast, models, evidence, adjustment):
     scenarios = {}
     for label, scale in (("Lower activity", 1 - adjustment), ("Base case", 1), ("Higher activity", 1 + adjustment)):
         scenario = base.copy()
-        if scale != 1:
+        if scale != 1 and evidence.get("activity_specs"):
+            future = evidence["future"].copy()
+            predictors = {field for spec in evidence["activity_specs"].values() for field in spec.predictors}
+            driving_fields = {"driving_days", "campus_driving_days"}
+            if predictors & driving_fields:
+                predictors.update(driving_fields)
+            for field in predictors:
+                values = future[field].astype(float) * scale
+                future[field] = values.clip(upper=future.period_days) if field.endswith("_days") else values
             for category, spec in evidence["activity_specs"].items():
-                future = evidence["future"].copy()
-                predictors = list(spec.predictors)
-                future[predictors] = future[predictors].astype(float) * scale
                 if category in models:
                     projected = models[category].predict(design(future, spec)).clip(lower=0)
                 else:
