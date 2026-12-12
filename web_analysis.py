@@ -7,10 +7,10 @@ import re
 import numpy as np
 import pandas as pd
 
-from optimization import SpendingLimit
+from optimization import SpendingLimit, optimize_budget
 from phase2 import FINAL_MODELS
 from prediction import ACTIVITY_COLUMNS, read_inputs, validate_activity
-from hybrid import AVERAGE, EXTRA_ACTIVITY, PROFILE_OPTIONS, choose, fit_ols, options, predict, scores, statistics
+from hybrid import AVERAGE, EXTRA_ACTIVITY, PROFILE_OPTIONS, choose, design, fit_ols, options, predict, scores, statistics
 
 
 NON_PURCHASES = ("Income", "Transfer", "Refund", "Credit card repayment", "Review")
@@ -259,6 +259,7 @@ def forecast_student(student, evidence=None):
     can_select = days >= 90 and len(development) >= 12
     forecast_rows, models, fit_rows, coefficient_rows = [], {}, [], []
     candidate_rows, holdout_rows, historical_rows, holdout_errors = [], [], [], []
+    activity_specs = {}
     for category in categories:
         if category not in active:
             continue
@@ -302,6 +303,8 @@ def forecast_student(student, evidence=None):
             projected = predict(training, future, category, chosen)
             frequency = projected.sum()
             amount = frequency * cost if len(amounts) else 0.0
+            if chosen != AVERAGE:
+                activity_specs[category] = chosen
             method = chosen.name.replace("_", " ")
             if chosen.method.startswith("OLS"):
                 model = fit_ols(training, category, chosen)
@@ -321,10 +324,50 @@ def forecast_student(student, evidence=None):
     if not forecast_rows:
         raise ValueError("Add historical purchases and confirm statement coverage, or enter fixed/planned expenses first.")
     if evidence is not None:
-        evidence.update(training=training, candidates=pd.DataFrame(candidate_rows),
+        evidence.update(training=training, future=future, activity_specs=activity_specs,
+                        candidates=pd.DataFrame(candidate_rows),
                         holdout_predictions=pd.DataFrame(holdout_rows), holdout_metrics=pd.DataFrame(holdout_errors),
                         history_summary=pd.DataFrame(historical_rows))
     return pd.DataFrame(forecast_rows), models, pd.DataFrame(fit_rows), pd.DataFrame(coefficient_rows), notices
+
+
+def activity_scenarios(forecast, models, evidence, adjustment):
+    """Vary forecast exposure while holding model fits and purchase prices fixed."""
+    if not 0 <= adjustment <= 1:
+        raise ValueError("Activity adjustment must be between 0% and 100%.")
+    base = forecast.set_index("expense_category")
+    scenarios = {}
+    for label, scale in (("Lower activity", 1 - adjustment), ("Base case", 1), ("Higher activity", 1 + adjustment)):
+        scenario = base.copy()
+        if scale != 1:
+            for category, spec in evidence["activity_specs"].items():
+                future = evidence["future"].copy()
+                predictors = list(spec.predictors)
+                future[predictors] = future[predictors].astype(float) * scale
+                if category in models:
+                    projected = models[category].predict(design(future, spec)).clip(lower=0)
+                else:
+                    projected = predict(evidence["training"], future, category, spec)
+                frequency = projected.sum()
+                scenario.at[category, "predicted_january_purchase_frequency"] = frequency
+                scenario.at[category, "predicted_january_expenditure_usd"] = (
+                    frequency * base.at[category, "historical_average_transaction_cost_usd"]
+                )
+        scenarios[label] = scenario.reset_index()
+    return scenarios
+
+
+def scenario_budgets(student, scenarios):
+    """Apply the current budget preferences to each scenario independently."""
+    funds = (student["override_funds"] if student.get("override") and "override_funds" in student
+             else student["funds"] + student["income"])
+    results = {}
+    for label, scenario in scenarios.items():
+        limits = spending_rules(configured_rule_table(scenario, student), scenario)
+        order = dict.fromkeys([*student["order"], *limits])
+        ranking = [name for name in order if name in limits and limits[name].locked is None]
+        results[label] = optimize_budget(scenario, funds, student["buffer"] / 100, ranking, limits)
+    return results
 
 
 def default_rule_table(forecast, sample):
@@ -334,6 +377,15 @@ def default_rule_table(forecast, sample):
          "Maximum": np.nan, "Max cut %": 25.0 if row.expense_category in ESSENTIALS else 75.0}
         for row in forecast.itertuples(index=False)
     ])
+
+
+def configured_rule_table(forecast, student):
+    rules = default_rule_table(forecast, student["sample"]).set_index("Category")
+    for category, fields in student.get("rule_values", {}).items():
+        if category in rules.index:
+            for field, value in fields.items():
+                rules.at[category, field] = value
+    return rules.reset_index()
 
 
 def spending_rules(table, forecast):

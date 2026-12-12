@@ -16,9 +16,9 @@ from prediction import ACTIVITY_COLUMNS
 from hybrid import EXTRA_ACTIVITY, PRIMARY_ACTIVITY, PROFILE_OPTIONS, activity_fields
 from money_input import amount_input
 from web_analysis import (
-    BASE_CATEGORIES, CATEGORY_TYPES, NON_PURCHASES, blank_student, calendar_periods,
-    clean_transactions, default_rule_table, forecast_student, history_summary,
-    month_bounds, normalize_import, read_transaction_csv, sample_student, spending_rules, validate_schedule,
+    BASE_CATEGORIES, CATEGORY_TYPES, NON_PURCHASES, activity_scenarios, blank_student, calendar_periods,
+    clean_transactions, configured_rule_table, forecast_student, history_summary, month_bounds,
+    normalize_import, read_transaction_csv, sample_student, scenario_budgets, spending_rules, validate_schedule,
 )
 
 
@@ -34,6 +34,7 @@ EXPENSE_TYPES = {"Fixed": "Fixed bill", "Historical": "From history", "Planned":
 USD = st.column_config.NumberColumn(format="dollar", min_value=0)
 ESTIMATE = st.column_config.NumberColumn(format="%.2f")
 PERCENT = st.column_config.NumberColumn(format="%.1f%%")
+SIGNED_USD = st.column_config.NumberColumn(format="dollar")
 
 
 def restart(sample):
@@ -272,7 +273,7 @@ def plan_month(student):
         st.caption("Include transit fares in your history. You can add a custom Transit category for a pass or fare budget.")
     fields = activity_fields(student)
     monetary_key = f"plan_money_{st.session_state.workspace}"
-    section("Your finances", "Enter the money you have now and the income you expect this month. Type an exact amount or use the $50 buttons.")
+    section("Your finances", "Enter the money you have now and the income you expect this month. Type an exact amount or use the arrows to change it by $50.")
     with st.container(border=True):
         left, right = st.columns(2)
         with left:
@@ -377,6 +378,53 @@ def current_forecast(student, evidence=None):
         return None
 
 
+def forecast_sensitivity(student, forecast, models, evidence):
+    with st.expander("Explore activity scenarios"):
+        st.caption("Illustrative scenarios vary planned activity in the selected models. These are not confidence "
+                   "or prediction intervals. Bills and historical averages stay the same. Active-week rates "
+                   "stay the same when a week still has some activity.")
+        if not evidence["activity_specs"]:
+            st.info("Your current forecast has no activity-based models. The scenarios have the same spending.")
+        key = f"activity_sensitivity_{st.session_state.workspace}"
+        adjustment = st.slider("Activity adjustment (%)", 0, 100, 20, step=1, format="%d%%", key=key)
+        scenarios = activity_scenarios(forecast, models, evidence, adjustment / 100)
+        categories = pd.DataFrame({
+            label: rows.set_index("expense_category").predicted_january_expenditure_usd
+            for label, rows in scenarios.items()
+        })
+        totals = categories.sum()
+        funds = student["funds"] + student["income"]
+        st.dataframe(pd.DataFrame({
+            "Scenario": totals.index,
+            "Predicted spending": totals.values,
+            "Change from base": (totals - totals["Base case"]).values,
+            "Surplus or shortfall": (funds - totals).values,
+        }), hide_index=True, column_config={
+            "Predicted spending": USD, "Change from base": SIGNED_USD, "Surplus or shortfall": SIGNED_USD,
+        })
+        st.caption("Surplus or shortfall uses plan funds before setting aside savings. Negative amounts indicate shortfalls.")
+        st.markdown("**Spending by category**")
+        categories["Lower vs. base"] = categories["Lower activity"] - categories["Base case"]
+        categories["Higher vs. base"] = categories["Higher activity"] - categories["Base case"]
+        st.dataframe(categories.rename_axis("Category").reset_index(), hide_index=True,
+                     column_config={column: SIGNED_USD for column in categories})
+        if st.checkbox("Evaluate budget under all three scenarios", key=f"{key}_optimizer"):
+            st.caption("Uses the savings buffer, priorities, spending limits and any funds override from Your Budget.")
+            try:
+                budgets = scenario_budgets(student, scenarios)
+            except ValueError as error:
+                st.error(str(error))
+                return
+            st.dataframe(pd.DataFrame({
+                "Scenario": label,
+                "Feasible": result.summary["feasible"],
+                "Recommended spending": result.summary.get("optimized_total_usd"),
+                "Reserve": result.summary["required_reserve_usd"],
+                "Reason": result.summary["reason"],
+            } for label, result in budgets.items()), hide_index=True,
+                column_config={"Recommended spending": USD, "Reserve": USD})
+
+
 def spending_outlook(student):
     month = pd.Timestamp(student["month"]).strftime("%B %Y")
     heading("Spending Outlook", "See what your month could cost before deciding what to spend and save.", month)
@@ -400,6 +448,7 @@ def spending_outlook(student):
         message = "Your expected spending uses all available funds before setting aside savings."
     insight(message)
     continue_button("Optimize My Budget", 4)
+    forecast_sensitivity(student, forecast, models, evidence)
 
     section("Where your money may go", "Compare broad spending groups and see which individual expenses drive the forecast.")
     groups = spending_groups(spending)
@@ -425,6 +474,7 @@ def spending_outlook(student):
         spend_chart(spending)
 
     with st.expander("Detailed Forecast"):
+        st.caption("Expected purchases can be fractional because they are averages across possible outcomes.")
         st.dataframe(forecast.rename(columns={
             "expense_category": "Category", "prediction_method": "Method",
             "historical_average_transaction_cost_usd": "Average cost",
@@ -470,14 +520,13 @@ def save_rule(student, category, field, key):
 
 
 def optimizer_rules(student, forecast):
-    defaults = default_rule_table(forecast, student["sample"]).set_index("Category")
-    overrides = student.get("rule_values", {})
+    defaults = configured_rule_table(forecast, student).set_index("Category")
     with st.expander("Advanced spending preferences"):
         st.caption("Choose a category to edit its limits. A minimum protects that amount of spending. "
                    "Leave an optional limit blank to remove it.")
         name = category_picker("Category to customize", defaults.index,
                                f"rule_category_{st.session_state.workspace}", current=defaults.index[0])
-        values = {**defaults.loc[name].to_dict(), **overrides.get(name, {})}
+        values = defaults.loc[name].to_dict()
         prefix = f"rule_{st.session_state.workspace}_{name}"
         key = f"{prefix}_lock"
         locked = st.checkbox("Lock spending for this category", value=bool(values["Locked"]), key=key,
@@ -501,10 +550,7 @@ def optimizer_rules(student, forecast):
                                  default=float(value) if pd.notna(value) else None, optional=True,
                                  disabled=not enabled, help=help_text)
         st.caption("The starting reduction limits are 25% for essential spending and 75% for discretionary spending.")
-    for category in defaults.index:
-        for field, value in overrides.get(category, {}).items():
-            defaults.at[category, field] = value
-    return spending_rules(defaults.reset_index(), forecast)
+    return spending_rules(configured_rule_table(forecast, student), forecast)
 
 
 def csv_download(allocations, month):
@@ -554,7 +600,8 @@ def budget_details(result, month):
         insight("Start by reducing " + ", ".join(savings) + ".")
     cards = allocation.sort_values(["dollar_reduction_usd", "optimized_spending_usd"], ascending=False).head(6)
     budget_cards(cards)
-    st.caption("Approximate purchase allowances use your historical average costs. Actual prices may vary.")
+    st.caption("Estimated purchases divide the budget by your historical average cost. Fractions represent "
+               "expected averages. Actual prices and purchase counts will vary.")
     st.download_button("Download My Budget", csv_download(allocation, month), type="primary",
                        icon=":material/download:", file_name=f"campusbudget-{month:%Y-%m}.csv",
                        mime="text/csv", on_click="ignore")

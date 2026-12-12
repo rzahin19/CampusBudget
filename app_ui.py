@@ -31,6 +31,20 @@ button[kind="primary"], button[kind="secondary"], [data-testid="stDownloadButton
 [data-testid="stMetricLabel"] { color: var(--cb-muted); }
 [data-testid="stMetricLabel"] p { white-space: normal !important; overflow: visible; text-overflow: clip;
     line-height: 1.25; min-height: 2.5em; }
+[data-testid="stNumberInput"]:has(input[step="50"]) button[data-testid^="stNumberInputStep"] {
+    width: 2rem; min-width: 2rem; padding-inline: .4rem;
+}
+[data-testid="stNumberInput"]:has(input[step="50"]) button[data-testid^="stNumberInputStep"] svg {
+    display: none;
+}
+[data-testid="stNumberInput"]:has(input[step="50"]) button[data-testid^="stNumberInputStep"]::after {
+    content: ""; display: block; width: .42rem; height: .42rem;
+    border: solid currentColor; border-width: 0 .12rem .12rem 0;
+    transform: translateY(-.12rem) rotate(45deg);
+}
+[data-testid="stNumberInput"]:has(input[step="50"]) button[data-testid="stNumberInputStepUp"]::after {
+    transform: translateY(.12rem) rotate(225deg);
+}
 [class*="st-key-category_picker_"] [data-baseweb="select"] > div {
     border: 1px solid #a5c7c1; background-color: #edf6f3;
 }
