@@ -45,8 +45,9 @@ def goal_edits(values, prefix, projected, field):
     key=f"{prefix}_{field}"
     value=st.session_state.get(key)
     if value is None:
-        value=values[field]
-    updated=adjust_goal(projected,field,value)
+        updated = dict.fromkeys(("target", "cut_dollars", "cut_percent"))
+    else:
+        updated = adjust_goal(projected, field, value)
     values.update(updated)
     for name,new_amount in updated.items():
         st.session_state[f"{prefix}_{name}"]=new_amount
@@ -54,7 +55,8 @@ def goal_edits(values, prefix, projected, field):
 
 def spending_goal_inputs(values, prefix, projected):
     default=values.get("target",projected)
-    canonical=adjust_goal(projected,"target",default)
+    canonical = (adjust_goal(projected, "target", default) if default is not None
+                 else dict.fromkeys(("target", "cut_dollars", "cut_percent")))
     values.update(canonical)
     columns=st.columns(3)
     for column,(field,label,step,maximum,format_) in zip(columns,(
