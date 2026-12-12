@@ -122,6 +122,14 @@ def column_mapping(raw, label, suggestions):
 
 def import_history(student):
     key = f"upload_{st.session_state.workspace}"
+    if st.button("Load Sample CSV", key=f"{key}_sample", disabled=not student["transactions"].empty,
+                 help="Load simulated purchases into an empty workspace without changing your plan or goals."):
+        transactions = sample_student()["transactions"]
+        save_table(student, "transactions", transactions)
+        student["sample_csv_loaded"] = True
+        st.rerun()
+    if student.get("sample_csv_loaded"):
+        st.caption("Simulated transactions cover July–December 2026. Confirm those dates to use them in a forecast.")
     file = st.file_uploader("Bank transaction CSV", type="csv", key=key)
     if file is None:
         return
