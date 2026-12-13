@@ -7,9 +7,10 @@ import streamlit as st
 from streamlit_sortables import sort_items
 
 from presentation import (
-    STYLE, buffer_chart, display_plot, heading,
+    buffer_chart, display_plot, heading,
     metric_cards, money, section, shadow_chart, spend_chart,
 )
+from visual_styles import STYLE
 from dashboards import regression_dashboard
 from optimization import optimize_budget
 from phase2 import BUFFERS
