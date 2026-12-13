@@ -26,10 +26,29 @@ STYLE = """
 [data-testid="stSidebar"] button[kind="secondary"] { background: transparent; border-color: transparent; }
 [data-testid="stSidebar"] button[kind="secondary"]:hover { background: #232f3b; color: var(--cb-text); }
 [data-testid="stSidebar"] button[kind="primary"] { background: #213c3d; border-color: #345657; color: #a5ddd4; }
+[data-testid="stMain"] :is(button[kind="primary"], button[kind="secondary"], [data-testid="stPopoverButton"]) {
+    min-height: 42px; padding-inline: 1rem; border-radius: 10px;
+    transition: background-color 240ms ease, border-color 240ms ease, box-shadow 240ms ease, transform 200ms ease;
+}
+[data-testid="stMain"] button[kind="primary"] { min-height: 50px; padding-inline: 1.25rem; }
 button[kind="primary"] { color: #0F141B; font-weight: 690; }
 button[kind="primary"]:hover { color: #0F141B; }
+[data-testid="stMain"] button:is([kind="primary"], [kind="secondary"]):not(:disabled):active { transform: translateY(1px); }
+[data-testid="stMain"] :is([data-baseweb="input"], [data-baseweb="select"] > div),
+[data-testid="stPopoverBody"] :is([data-baseweb="input"], [data-baseweb="select"] > div) {
+    min-height: 50px; border-radius: 10px;
+    transition: border-color 240ms ease, box-shadow 240ms ease;
+}
+:is([data-baseweb="input"], [data-baseweb="select"] > div):focus-within {
+    border-color: var(--cb-teal); box-shadow: 0 0 0 2px #46b8a530;
+}
+[data-testid="stWidgetLabel"] p { font-size: .96rem; font-weight: 550; }
+[data-testid="stCaptionContainer"] p { font-size: .86rem; }
+[data-testid="stPopoverBody"] { animation: cb-popover-in 240ms ease-out; }
+@keyframes cb-popover-in { from { opacity: .88; translate: 0 4px; } to { opacity: 1; translate: 0; } }
+[data-testid="stMain"] :is(h2, h3) { font-size: clamp(1.5rem, 2vw, 1.75rem); }
 [data-testid="stMetricLabel"] p { white-space: normal; overflow: visible; text-overflow: clip; color: var(--cb-muted); }
-[data-testid="stMetricValue"] { font-size: clamp(1.35rem, 2.05vw, 2.1rem); font-weight: 680; color: var(--cb-text); }
+[data-testid="stMetricValue"] { font-size: clamp(2rem, 3vw, 2.5rem); font-weight: 680; color: var(--cb-text); }
 [data-testid="stNumberInput"]:has(input[step="50"]) button[data-testid^="stNumberInputStep"] {
     width: 1.75rem; min-width: 1.75rem; padding-inline: .35rem; }
 [data-testid="stNumberInput"]:has(input[step="50"]) button[data-testid^="stNumberInputStep"] svg { display: none; }
@@ -65,6 +84,12 @@ button[kind="primary"]:hover { color: #0F141B; }
     color: var(--cb-muted); font-size: .9rem; margin: .45rem 0 .12rem; }
 .cb-dot { display: inline-block; width: .68rem; height: .68rem; border-radius: 50%; margin-right: .3rem; }
 @media (max-width: 680px) { .block-container { padding-top: 2rem; } }
+@media (prefers-reduced-motion: reduce) {
+    [data-testid="stMain"] button, [data-testid="stMain"] [data-baseweb],
+    [data-testid="stPopoverBody"] [data-baseweb] { transition: none !important; }
+    [data-testid="stPopoverBody"] { animation: none !important; }
+    [data-testid="stMain"] button:active { transform: none !important; }
+}
 </style>
 """
 

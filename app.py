@@ -135,42 +135,43 @@ def import_history(student):
         st.rerun()
     if student.get("sample_csv_loaded"):
         st.caption("Simulated transactions cover July–December 2026. Confirm those dates to use them in a forecast.")
-    file = st.file_uploader("Bank transaction CSV", type="csv", key=key)
-    if file is None:
-        return
-    try:
-        raw = read_transaction_csv(file.getvalue())
-    except ValueError as error:
-        st.error(str(error))
-        return
-    with st.form(f"{key}_mapping"):
-        date = column_mapping(raw, "Date column", ["date", "transaction date", "posted date"])
-        description = column_mapping(raw, "Description column", ["description", "merchant", "memo"])
-        convention = st.selectbox("Amount convention", ["Purchases are negative",
-                                  "Purchases are positive", "Separate debit and credit"])
-        amount = column_mapping(raw, "Amount or debit column", ["amount", "amount usd", "debit"])
-        credit = column_mapping(raw, "Credit column (separate columns only)", ["credit", "deposit"])
-        day_first = st.checkbox("Day comes first in numeric dates")
-        optional = [None,*raw.columns]
-        clock = st.selectbox("Transaction time column (optional)",optional)
-        location = st.selectbox("Merchant location column (optional)",optional)
-        imported = st.form_submit_button("Add transactions", type="primary")
-    if imported:
+    with st.popover("Import bank history"):
+        file = st.file_uploader("Bank transaction CSV", type="csv", key=key)
+        if file is None:
+            return
         try:
-            normalized = normalize_import(raw, date, description, amount, convention, credit, day_first)
-            if clock is not None:
-                normalized["transaction_time"] = raw[clock]
-            else:
-                parsed = pd.to_datetime(raw[date],errors="coerce",format="mixed",dayfirst=day_first)
-                normalized["transaction_time"] = parsed.dt.strftime("%H:%M").where(
-                    raw[date].str.contains(r"\d:\d{2}",na=False))
-            if location is not None:
-                normalized["merchant_location"] = raw[location]
+            raw = read_transaction_csv(file.getvalue())
         except ValueError as error:
             st.error(str(error))
             return
-        save_table(student, "transactions", pd.concat([student["transactions"], normalized], ignore_index=True))
-        st.success(f"Added {len(normalized)} transactions. Review the assigned categories below.")
+        with st.form(f"{key}_mapping"):
+            date = column_mapping(raw, "Date column", ["date", "transaction date", "posted date"])
+            description = column_mapping(raw, "Description column", ["description", "merchant", "memo"])
+            convention = st.selectbox("Amount convention", ["Purchases are negative",
+                                      "Purchases are positive", "Separate debit and credit"])
+            amount = column_mapping(raw, "Amount or debit column", ["amount", "amount usd", "debit"])
+            credit = column_mapping(raw, "Credit column (separate columns only)", ["credit", "deposit"])
+            day_first = st.checkbox("Day comes first in numeric dates")
+            optional = [None,*raw.columns]
+            clock = st.selectbox("Transaction time column (optional)",optional)
+            location = st.selectbox("Merchant location column (optional)",optional)
+            imported = st.form_submit_button("Add transactions", type="primary")
+        if imported:
+            try:
+                normalized = normalize_import(raw, date, description, amount, convention, credit, day_first)
+                if clock is not None:
+                    normalized["transaction_time"] = raw[clock]
+                else:
+                    parsed = pd.to_datetime(raw[date],errors="coerce",format="mixed",dayfirst=day_first)
+                    normalized["transaction_time"] = parsed.dt.strftime("%H:%M").where(
+                        raw[date].str.contains(r"\d:\d{2}",na=False))
+                if location is not None:
+                    normalized["merchant_location"] = raw[location]
+            except ValueError as error:
+                st.error(str(error))
+                return
+            save_table(student, "transactions", pd.concat([student["transactions"], normalized], ignore_index=True))
+            st.success(f"Added {len(normalized)} transactions. Review the assigned categories below.")
 
 
 def spending_history(student):
@@ -452,19 +453,22 @@ def plan_month(student):
             upcoming = mapped
             totals = {name: int(upcoming[name].sum()) for name in fields}
         with estimates_tab:
-            st.caption("Blank uses the suggested amount. Enter 0 if you expect none.")
-            for name in fields:
-                affected = [category for category, predictors in PAIRS.items() if name in predictors]
-                affected.extend(category for category, predictor in student["custom"].items() if predictor == name)
-                amount = st.number_input(
-                    activity_label(name), min_value=0, max_value=(end-start).days if name.endswith("_days") else None,
-                    value=settings.setdefault("overrides", {}).get(name),
-                    placeholder=str(totals[name]), key=f"{key}_{month_key}_{name}_estimate",
-                    help=ACTIVITY_HELP.get(name))
-                settings["overrides"][name] = amount
-                st.caption(f"Suggested {totals[name]} · {sources[name]}. Can affect {', '.join(affected) or 'related spending'}.")
-                if amount is not None:
-                    totals[name] = amount
+            if not use_activity:
+                st.caption("Enable activity-based forecasting to edit the upcoming estimates.")
+            else:
+                st.caption("Blank uses the suggested amount. Enter 0 if you expect none.")
+                for name in fields:
+                    affected = [category for category, predictors in PAIRS.items() if name in predictors]
+                    affected.extend(category for category, predictor in student["custom"].items() if predictor == name)
+                    amount = st.number_input(
+                        activity_label(name), min_value=0, max_value=(end-start).days if name.endswith("_days") else None,
+                        value=settings.setdefault("overrides", {}).get(name),
+                        placeholder=str(totals[name]), key=f"{key}_{month_key}_{name}_estimate",
+                        help=ACTIVITY_HELP.get(name))
+                    settings["overrides"][name] = amount
+                    st.caption(f"Suggested {totals[name]} · {sources[name]}. Can affect {', '.join(affected) or 'related spending'}.")
+                    if amount is not None:
+                        totals[name] = amount
         if not use_activity:
             st.caption("Your forecast will use spending history and amounts you enter.")
         draft.update(month=month, history=history)
@@ -656,7 +660,8 @@ def activity_sensitivity(student, original, models, evidence, cap):
 def spending_outlook(student):
     month = pd.Timestamp(student["month"]).strftime("%B %Y")
     heading("Review your spending outlook", "Adjust any category you expect to cost more or less.", month)
-    computed = current_forecast(student)
+    with st.spinner("Preparing your spending forecast…"):
+        computed = current_forecast(student)
     if computed is None:
         continue_button("Continue to your spending goal", 4, "Fix the forecast issue before continuing.")
         return
@@ -744,7 +749,8 @@ def forecast_statistics(student, computed, forecast, evidence):
         terms = [f"{value:+.6f}" if name == "const" else f"{value:+.6f} × {activity_label(name).lower()}"
                  for name, value in model.params.items()]
         st.text("Predicted purchases = " + " ".join(terms).lstrip("+"))
-        display_plot(regression_dashboard(category, model, dark=True))
+        with st.spinner(f"Preparing the {category} regression chart…"):
+            display_plot(regression_dashboard(category, model, dark=True))
         st.dataframe(diagnostics.loc[diagnostics.expense_category.eq(category)], hide_index=True)
         st.dataframe(coefficients.loc[coefficients.expense_category.eq(category)], hide_index=True)
     else:
@@ -883,16 +889,17 @@ def spending_goal(student):
             student["finance_enabled"] = st.checkbox("Keep part of my money unspent",
                 value=student.get("finance_enabled", False), key=f"goal_finance_{st.session_state.workspace}")
             available, saved_reserve = financial_amounts(student)
-            financial = student.setdefault("financial_plan", {})
-            left, right = st.columns(2)
-            with left:
-                funds = amount_input("Total money available ($)", financial, "available",
-                    f"financial_available_{st.session_state.workspace}", default=available,
-                    disabled=not student["finance_enabled"], help="Include expected income once.")
-            with right:
-                reserve = amount_input("Amount to keep unspent ($)", financial, "reserve",
-                    f"financial_reserve_{st.session_state.workspace}", default=saved_reserve,
-                    disabled=not student["finance_enabled"])
+            funds, reserve = available, saved_reserve
+            if student["finance_enabled"]:
+                financial = student.setdefault("financial_plan", {})
+                left, right = st.columns(2)
+                with left:
+                    funds = amount_input("Total money available ($)", financial, "available",
+                        f"financial_available_{st.session_state.workspace}", default=available,
+                        help="Include expected income once.")
+                with right:
+                    reserve = amount_input("Amount to keep unspent ($)", financial, "reserve",
+                        f"financial_reserve_{st.session_state.workspace}", default=saved_reserve)
             if student["finance_enabled"]:
                 if reserve > funds:
                     st.warning("Amount to keep unspent cannot exceed total money available.")
@@ -1082,7 +1089,8 @@ def your_budget(student):
     month = pd.Timestamp(student["month"]).strftime("%B %Y")
     heading("Your personalized budget", "", month)
     evidence = {}
-    computed = current_forecast(student, evidence)
+    with st.spinner("Loading your spending forecast…"):
+        computed = current_forecast(student, evidence)
     if computed is None:
         continue_button("Return to Plan Your Month", 2)
         return
@@ -1106,7 +1114,8 @@ def your_budget(student):
     with st.container(horizontal=True):
         st.button("Back to spending goal",on_click=navigate,args=(4,))
     try:
-        result=optimize_budget(forecast,cap,0,ranking,limits)
+        with st.spinner("Calculating your budget…"):
+            result=optimize_budget(forecast,cap,0,ranking,limits)
     except ValueError as error:
         st.error(str(error))
         return
@@ -1171,7 +1180,7 @@ def main():
         if completed and current < 5:
             st.caption("Use Continue to validate each step as you move forward.")
         st.divider()
-        if current and not completed:
+        if current:
             st.progress(current / len(GUIDED_TITLES), text=f"Step {current} of 5 · {GUIDED_TITLES[current-1]}")
         st.caption("Simulated sample student" if student["sample"] else "Personal workspace")
         st.caption(pd.Timestamp(student["month"]).strftime("%B %Y"))
@@ -1180,11 +1189,39 @@ def main():
     screens = [st.container(key=f"screen_{index}") if index == current else st.empty()
                for index in range(len(PAGES))]
     if state.get("rendered_screen") != current:
-        scroll.html(f"<!-- screen {current} -->" + """<script>
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          document.querySelector('[data-testid="stMain"]')?.scrollTo({top: 0});
-          document.scrollingElement?.scrollTo({top: 0});
-        }));
+        scroll.html(f'<span data-cb-stage="{current}" hidden></span>' + """<script>
+        (() => {
+          const stage = document.querySelector('[data-cb-stage]')?.dataset.cbStage;
+          const root = stage !== undefined && document.querySelector('.st-key-screen_' + stage);
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            document.querySelector('[data-testid="stMain"]')?.scrollTo({top: 0, behavior: "instant"});
+            document.scrollingElement?.scrollTo({top: 0, behavior: "instant"});
+          }));
+          if (!root || !window.IntersectionObserver || !Element.prototype.animate) return;
+          const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+          if (reduced.matches) return;
+          const seen = new WeakSet();
+          const selector = '.cb-heading, .cb-hero, .cb-section, [data-testid="stMetric"], [data-testid="stVegaLiteChart"]';
+          const visibility = new IntersectionObserver(entries => {
+            for (const {target, isIntersecting} of entries) {
+              if (!isIntersecting) continue;
+              visibility.unobserve(target);
+              if (!reduced.matches) target.animate(
+                [{opacity: .86, translate: '0 5px'}, {opacity: 1, translate: '0 0'}],
+                {duration: 280, easing: 'ease-out'}
+              );
+            }
+          });
+          const watch = () => root.querySelectorAll(selector).forEach(element => {
+            if (seen.has(element)) return;
+            seen.add(element);
+            visibility.observe(element);
+          });
+          watch();
+          const arrival = new MutationObserver(watch);
+          arrival.observe(root, {childList: true, subtree: true});
+          setTimeout(() => { arrival.disconnect(); visibility.disconnect(); }, 30000);
+        })();
         </script>""", unsafe_allow_javascript=True)
         state.rendered_screen = current
     with screens[current]:
