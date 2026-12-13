@@ -15,6 +15,7 @@ from visual_styles import STYLE
 from dashboard_layout import LAYOUT
 from dashboards import regression_dashboard
 from optimization import optimize_budget
+from optimization_display import optimization_statistics
 from phase2 import BUFFERS
 from prediction import ACTIVITY_COLUMNS
 from hybrid import EXTRA_ACTIVITY, PAIRS, PRIMARY_ACTIVITY, PROFILE_OPTIONS, activity_fields
@@ -769,13 +770,6 @@ def forecast_statistics(student, computed, forecast, evidence):
                 st.caption(notice)
 
 
-def swap_priority(student, category, neighbor):
-    order = student["order"]
-    first, second = order.index(category), order.index(neighbor)
-    order[first], order[second] = order[second], order[first]
-    student["priority_revision"] = student.get("priority_revision", 0) + 1
-
-
 def save_rule(student, category, field, key):
     student.setdefault("rule_values", {}).setdefault(category, {})[field] = st.session_state[key]
 
@@ -895,7 +889,7 @@ def spending_goal(student):
         target = spending_goal_inputs(goal_record(student), key, projected, reduction_tab)
     reduction = None if target is None else max(0, projected - target)
     required_reduction.metric("Required reduction", "—" if reduction is None else money(reduction))
-    with summary.popover("Manage protected expenses"):
+    with summary.popover("Protected expenses"):
         protected_expenses(student, forecast)
     with limits_tab:
         category_limits(student, forecast)
@@ -975,7 +969,7 @@ def priority_list(student, limits, forecast):
             key = sha256(repr(sorted(labels)).encode()).hexdigest()[:14]
             st.caption("Protect most")
             sorted_labels = sort_items(list(labels), direction="vertical",
-                key=f"priorities_{st.session_state.workspace}_{student.get('priority_revision', 0)}_{key}",
+                key=f"priorities_{st.session_state.workspace}_{key}",
                 custom_style="""
                 .sortable-component, .sortable-container, .sortable-container-body { background: #0f141b; }
                 .sortable-container { counter-reset: priority; }
@@ -991,17 +985,7 @@ def priority_list(student, limits, forecast):
                 names = iter(labels[label] for label in sorted_labels)
                 active = set(ranking)
                 student["order"] = [next(names) if name in active else name for name in student["order"]]
-                ranking = flexible_ranking(student, limits)
             st.caption("Reduce first")
-    if ranking:
-        with primary, st.popover("Reorder priorities with the keyboard"):
-            with st.container():
-                name = st.selectbox("Expense to move", ranking, key=f"priority_fallback_{st.session_state.workspace}")
-                index = ranking.index(name)
-                for column, move, label in zip(st.columns(2), (-1, 1), ("Move up", "Move down")):
-                    neighbor = min(len(ranking) - 1, max(0, index + move))
-                    column.button(label, disabled=neighbor == index, on_click=swap_priority,
-                                  args=(student, name, ranking[neighbor]))
 
 
 def budget_details(result, month, original=None):
@@ -1069,27 +1053,6 @@ def target_sensitivity(forecast, target, finance_enabled, funds, reserve, rankin
         with st.expander("Category allocations by target"):
             details = pd.DataFrame(allocations).rename_axis("Category").reset_index()
             st.dataframe(details, hide_index=True, column_config={name: USD for name in allocations})
-
-
-def optimization_statistics(result, ranking):
-    st.subheader("Optimization model")
-    st.caption("Each decision variable is recommended spending for a category. The solver minimizes the sum of "
-               "priority weight × (projected spending − recommended spending), subject to category bounds and the spending cap. "
-               "Higher weights protect higher priorities. Locked expenses have no priority weight because their amounts are fixed.")
-    summary = result.summary
-    metric_cards([("Effective spending cap", money(summary["spending_cap_usd"])),
-                  ("Minimum feasible budget", money(summary["minimum_feasible_spending_usd"])),
-                  ("Weighted reduction", f"{summary['weighted_reduction_objective']:,.2f}")])
-    st.caption(f"The spending cap is {'binding' if summary['budget_binding'] else 'not binding'}. "
-               f"An additional dollar of cap would locally avoid {summary['budget_shadow_price']:,.2f} units of weighted reduction.")
-    priorities = {name: index for index, name in enumerate(ranking, 1)}
-    table = result.allocations.assign(Priority=lambda rows: rows.expense_category.map(priorities).astype("Int64"))
-    columns = {"expense_category": "Category", "Priority": "Priority", "priority_weight": "Weight",
-               "optimized_spending_usd": "Recommended spending",
-               "effective_minimum_usd": "Minimum", "effective_maximum_usd": "Maximum",
-               "binding_constraints": "Binding restrictions"}
-    st.dataframe(table[list(columns)].rename(columns=columns), hide_index=True,
-                 column_config={"Recommended spending": USD, "Minimum": USD, "Maximum": USD})
 
 
 def your_budget(student):
@@ -1162,9 +1125,12 @@ def your_budget(student):
         target_sensitivity(forecast, target, finance_enabled, funds, reserve, ranking, limits)
         buffer_sensitivity(buffers)
     with statistics:
+        forecasting_models, budget_optimization = st.tabs(["Forecasting Models", "Budget Optimization"])
+    with forecasting_models:
         forecast_statistics(student, computed, forecast, evidence)
-        optimization_statistics(result, ranking)
         benchmark_statistics(student, tx, peers, f"research_benchmark_{st.session_state.workspace}")
+    with budget_optimization:
+        optimization_statistics(result, limits, target, funds - reserve if finance_enabled else None)
 
 
 def main():

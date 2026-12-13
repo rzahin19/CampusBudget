@@ -100,6 +100,7 @@ def optimize_budget(
 
     solved = linprog(-coefficients, A_ub=np.ones((1, len(data))), b_ub=[cap],
                      bounds=bounds, method="highs")
+    summary["solver_status"] = int(solved.status)
     if not solved.success:
         summary["reason"] = solved.message
         return BudgetResult(summary)
