@@ -156,10 +156,16 @@ def recommendation_cards(rows, allocation):
     if not summary:
         st.caption("No category needs a reduction of $1 or more.")
         return
-    dollars = st.column_config.NumberColumn(format="dollar")
-    st.dataframe(pd.DataFrame(summary), hide_index=True,
-                 column_config={"Suggested action": st.column_config.TextColumn(width="large"),
-                                "Estimated net savings": dollars, "Remaining reduction": dollars})
+    for row in summary:
+        action, estimate = st.columns([2.2, 1], gap="large", vertical_alignment="center")
+        with action:
+            st.subheader(row["Category"])
+            st.write(row["Suggested action"])
+        with estimate:
+            saving = row["Estimated net savings"]
+            st.text(f"Estimated savings: {money(saving)}" if saving is not None else "Savings not estimated")
+            st.text(f"Remaining reduction: {money(row['Remaining reduction'])}")
+        st.divider()
     with st.popover("Recommendation calculations"):
         category = st.selectbox("Category", list(details))
         row = details[category]

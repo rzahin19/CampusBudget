@@ -58,7 +58,9 @@ def spending_goal_inputs(values, prefix, projected):
     canonical = (adjust_goal(projected, "target", default) if default is not None
                  else dict.fromkeys(("target", "cut_dollars", "cut_percent")))
     values.update(canonical)
-    columns=st.columns(3)
+    _, target, _ = st.columns([1, 1.5, 1])
+    options = st.popover("Edit the reduction instead")
+    columns = [target, *options.columns(2)]
     for column,(field,label,step,maximum,format_) in zip(columns,(
         ("target","Target monthly spending ($)",50.,90_071_992_547_409.,"%.2f"),
         ("cut_dollars","Desired reduction ($)",50.,90_071_992_547_409.,"%.2f"),
