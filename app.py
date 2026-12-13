@@ -1,7 +1,6 @@
 """Streamlit entry point for CampusBudget."""
 
 from hashlib import sha256
-from html import escape
 
 import pandas as pd
 import streamlit as st
@@ -9,7 +8,7 @@ from streamlit_sortables import sort_items
 
 from presentation import (
     STYLE, buffer_chart, display_plot, heading,
-    insight, metric_cards, money, section, shadow_chart, spend_chart,
+    metric_cards, money, section, shadow_chart, spend_chart,
 )
 from dashboards import regression_dashboard
 from optimization import optimize_budget
@@ -102,21 +101,19 @@ def welcome():
     st.html("""
     <div class="cb-hero">
       <h1>Understand your spending. Build a budget that works for you.</h1>
-      <p>CampusBudget uses your spending history and upcoming plans to estimate your monthly expenses,
-      build a budget around your personal priorities, and suggest practical ways to reduce spending.</p>
+      <p>Forecast your spending, set a budget, and find practical ways to cut costs.</p>
     </div>
     """)
     for column, (title, description) in zip(st.columns(3, gap="large"), (
-        ("Predict", "See what you normally spend and estimate next month from your history, plans, and known costs."),
-        ("Optimize", "Set a spending goal, protect essentials, and get a budget shaped by your priorities."),
-        ("Act", "Explore practical cuts, compare scenarios, and download your budget."),
+        ("Predict", "Estimate next month’s spending."),
+        ("Optimize", "Set a goal and protect essentials."),
+        ("Act", "Find practical cuts and download your budget."),
     )):
         column.html(f'<section class="cb-stage"><h2>{title}</h2><p>{description}</p></section>')
     with st.container(horizontal=True):
         st.button("Create My Budget", type="primary", on_click=restart, args=(False,))
         st.button("Explore Sample Student", on_click=restart, args=(True,))
-    st.caption("The sample uses simulated data and demonstrates the full workflow.")
-    st.caption("CampusBudget is an educational prototype. Remove identifying details before uploading bank statements.")
+    st.caption("Educational prototype. The sample is simulated. Anonymize statements before uploading.")
     if st.session_state.workspace:
         st.button("Back to my spending history", on_click=navigate, args=(1, True))
 
@@ -177,12 +174,10 @@ def import_history(student):
 
 
 def spending_history(student):
-    heading("Understand your spending", "Bank records ground your forecast in what you actually spend. You can also enter transactions or start with your own estimates.")
+    heading("Understand your spending", "Import transactions or enter estimates.")
     imports, coverage_panel = st.columns([1.45, 1], gap="large")
     with imports:
-        st.subheader("Import bank transactions")
-        st.caption("Use anonymized statements. Remove account details, names, and other identifiers. "
-                   "Edits and uploads stay in this session’s server memory. Import each file once.")
+        st.caption("Anonymize statements before uploading. Data stays in this session.")
         import_history(student)
         calendar_panel(student, f"history_calendar_{st.session_state.workspace}", compact=True)
     transactions = clean_transactions(student["transactions"], [*BASE_CATEGORIES, *student["custom"]])
@@ -190,7 +185,7 @@ def spending_history(student):
     categories = [*BASE_CATEGORIES, *student["custom"]]
     with coverage_panel:
         st.subheader("Statement coverage")
-        st.caption("Confirm dates only if you have complete records for that range, including any genuine zero-spend days.")
+        st.caption("Choose the dates your statements cover.")
         coverage_key=editor_key(student,"history")+"_dates"
         left, right = st.columns(2)
         draft = student.setdefault("coverage_draft", {})
@@ -227,7 +222,6 @@ def spending_history(student):
         metric_cards([("Average monthly spending", money(monthly.sum(axis=1).mean())),
                       ("Complete statement months", str(len(monthly))),
                       ("Included purchases", f"{len(purchases):,}")])
-        st.caption(f"Based on {len(monthly)} fully covered statement month(s). Only categorized spending is included.")
         if transactions.category.eq("Review").any():
             st.warning("Review uncategorized transactions before relying on these totals.")
         left,right=st.columns([1.35,1],gap="large")
@@ -271,7 +265,7 @@ def spending_history(student):
                 st.table(pd.DataFrame([{"Category": category, "Forecast method":
                                         predictor.replace("_", " ").capitalize() if predictor else "Historical frequency"}
                                        for category, predictor in student["custom"].items()]))
-    st.caption("Income, transfers, refunds and card repayments are excluded. Resolve purchases marked Review before forecasting.")
+    st.caption("Resolve rows marked Review. Income, transfers, refunds and repayments are excluded.")
     key = editor_key(student, "transactions")
     if key not in st.session_state:
         student["transaction_editor_source"] = student.get("transaction_draft", student["transactions"])
@@ -377,7 +371,10 @@ def plan_month(student):
         st.subheader("Your usual routine")
         routine = " · ".join(value for value in profile.values() if value)
         st.caption(routine or "Keep the suggested routine for a normal month.")
-        with st.popover("Living, travel and meals"):
+        with st.popover("Activity options"):
+            routine_tab, recorded_tab, estimates_tab, calendar_tab = st.tabs(
+                ["Usual routine", "Recorded history", "Review estimates", "Calendar"])
+        with routine_tab:
             for label, choices in PROFILE_OPTIONS.items():
                 previous = profile.get(label)
                 profile[label] = st.selectbox(label, choices, index=choices.index(previous) if previous in choices else None,
@@ -398,7 +395,7 @@ def plan_month(student):
                                    value=settings.get("use_activity", student.get("use_activity", student["sample"])),
                                    key=f"{key}_{month_key}_activity")
         st.subheader("What’s different this month?")
-        st.caption("Leave these blank for your usual month. Add trip costs and one-time purchases under planned expenses.")
+        st.caption("Leave blank for a typical month.")
         adjustments = {}
         cols = st.columns(2)
         for index, (field, label, sign) in enumerate((
@@ -412,14 +409,15 @@ def plan_month(student):
                 help="Enter a negative number for fewer." if sign > 0 else "Count days you would otherwise pay your own household costs.")
             settings[field] = value
             adjustments[field] = (value or 0) * sign
-        calendar_panel(student, f"plan_calendar_{st.session_state.workspace}", compact=True)
-        apply_events = st.checkbox("Use dates from my uploaded calendar", value=settings.get("apply_events", False),
-                                   disabled="personal_calendar" not in student, key=f"{key}_{month_key}_events")
+        with calendar_tab:
+            calendar_panel(student, f"plan_calendar_{st.session_state.workspace}", inline=True)
+            apply_events = st.checkbox("Use dates from my uploaded calendar", value=settings.get("apply_events", False),
+                                       disabled="personal_calendar" not in student, key=f"{key}_{month_key}_events")
         settings.update(use_activity=use_activity, apply_events=apply_events)
         if context := period_context(student):
             st.caption("Academic calendar · " + ", ".join(f"{phase}: {days} days" for phase, days in context.items()))
     with right:
-        section("Bills and planned expenses", "Add known bills, upcoming trip costs, or one-time purchases.")
+        st.subheader("Bills and planned expenses")
         add_expense = st.empty()
         expenses = expense_fields(student, f"plan_money_{st.session_state.workspace}")
         if add_expense.button("Add an expense", icon=":material/add:"):
@@ -427,8 +425,8 @@ def plan_month(student):
             st.rerun()
 
     with left:
-        with st.popover("Recorded activity history"):
-            st.caption("Optional. Enter activities you actually recorded. Only periods with complete statements can inform the forecast.")
+        with recorded_tab:
+            st.caption("Enter observed activities for periods with complete statements.")
             history_key = f"{key}_history"
             if history_key not in st.session_state:
                 student["history_editor_source"] = draft.get("history", student["history"])
@@ -453,7 +451,7 @@ def plan_month(student):
                     sources[name] = "Uploaded calendar + routine outside its dates"
             upcoming = mapped
             totals = {name: int(upcoming[name].sum()) for name in fields}
-        with st.popover("Review activity estimates"):
+        with estimates_tab:
             st.caption("Blank uses the suggested amount. Enter 0 if you expect none.")
             for name in fields:
                 affected = [category for category, predictors in PAIRS.items() if name in predictors]
@@ -600,8 +598,7 @@ def reset_forecast_edits(values, keys, category=None):
 
 def forecast_editor(student, original):
     st.subheader("Edit a forecast")
-    st.caption("Type a monthly estimate for any category. Blank keeps the original and zero is a manual estimate. "
-               "A replacement changes that category once, including any known bill.")
+    st.caption("Blank keeps the forecast. Enter 0 for no spending.")
     values=override_map(student)
     options=[*BASE_CATEGORIES,*student["custom"]]
     prefix=f"forecast_edit_{st.session_state.workspace}_{student['month']}"
@@ -658,7 +655,7 @@ def activity_sensitivity(student, original, models, evidence, cap):
 
 def spending_outlook(student):
     month = pd.Timestamp(student["month"]).strftime("%B %Y")
-    heading("Review your spending outlook", "See what is likely to change, then adjust any category you know will cost more or less.", month)
+    heading("Review your spending outlook", "Adjust any category you expect to cost more or less.", month)
     computed = current_forecast(student)
     if computed is None:
         continue_button("Continue to your spending goal", 4, "Fix the forecast issue before continuing.")
@@ -689,26 +686,12 @@ def spending_outlook(student):
             st.caption("A historical comparison needs at least one fully covered statement month.")
     comparison=pd.concat([actual.rename("Historical monthly average"),spending.rename("Projected spending")],axis=1)
     if len(monthly):
-        comparison=comparison.fillna(0)
-        difference=comparison["Projected spending"]-comparison["Historical monthly average"]
-        biggest=difference.loc[difference.abs().gt(.005)].abs().nlargest(3)
+        comparison = comparison.fillna(0)
     with breakdown:
-        chart, notes = st.columns([1.85,1], gap="large")
-        with chart:
-            st.subheader("Historical versus projected spending" if len(monthly) else "Projected spending")
-            series = comparison[["Historical monthly average", "Projected spending"]] if len(monthly) else comparison[["Projected spending"]]
-            largest = series.max(axis=1).nlargest(6).index
-            st.bar_chart(series.loc[largest].fillna(0), horizontal=True, stack=False, height=280)
-        with notes:
-            st.subheader("Main changes")
-            if len(monthly) and len(biggest):
-                for category in biggest.index:
-                    amount = difference[category]
-                    st.markdown(f"**{escape(category)}** · {money(abs(amount))} {'higher' if amount>0 else 'lower'}")
-            elif not len(monthly):
-                st.caption("Confirm a statement month to compare this forecast with actual spending.")
-            else:
-                st.caption("The forecast is in line with your historical monthly spending.")
+        columns = ["Historical monthly average", "Projected spending"] if len(monthly) else ["Projected spending"]
+        series = comparison[columns]
+        largest = series.max(axis=1).nlargest(6).index
+        st.bar_chart(series.loc[largest].fillna(0), horizontal=True, stack=False, height=245)
     kinds=edited.set_index("expense_category").prediction_method
     comparison["Estimate source"]=comparison.index.map(kinds).fillna("No forecast")
     overrides=override_map(student)
@@ -716,7 +699,7 @@ def spending_outlook(student):
     comparison.loc[changed,"Estimate source"]="Your estimate"
     comparison["Estimate source"]=comparison["Estimate source"].map(
         lambda name: next((label for prefix, label in (
-            ("OLS", "Activity-based regression"), ("Activity-adjusted", "Historical activity rate"),
+            ("OLS", "Based on your activities"), ("Activity-adjusted", "Based on your activities"),
             ("Historical", "Based on your spending history"), ("Fixed", "Known monthly expense"),
             ("Planned", "Planned expense"),
         ) if name.startswith(prefix)), name))
@@ -799,35 +782,34 @@ def save_rule(student, category, field, key):
 
 def optimizer_rules(student, forecast):
     defaults = configured_rule_table(forecast, student).set_index("Category")
-    with st.expander("Advanced preferences"):
-        st.caption("Choose a category to edit its limits. A minimum protects that amount of spending. "
-                   "Leave an optional limit blank to remove it.")
-        name = category_picker("Category to customize", defaults.index,
-                               f"rule_category_{st.session_state.workspace}", current=defaults.index[0])
-        values = defaults.loc[name].to_dict()
-        prefix = f"rule_{st.session_state.workspace}_{name}"
-        key = f"{prefix}_lock"
-        locked = st.checkbox("Lock spending for this category", value=bool(values["Locked"]), key=key,
-                             on_change=save_rule, args=(student, name, "Locked", key))
-        fields = (
-            ("Locked amount", "Locked spending ($)", "Leave blank to use predicted spending.", locked),
-            ("Minimum", "Minimum ($)", "The least you want to spend in this category.", True),
-            ("Maximum", "Maximum ($)", "The most you want to spend in this category.", True),
-            ("Max cut %", "Maximum cut (%)", "For example, 25% keeps at least 75% of predicted spending.", not locked),
-        )
-        for col, (field, label, help_text, enabled) in zip(st.columns(4), fields):
-            value = values[field]
-            key = f"{prefix}_{field}"
-            if field == "Max cut %":
-                col.number_input(label, min_value=0.0, max_value=100.0, value=float(value) if pd.notna(value) else None,
-                                 disabled=not enabled, step=1.0, placeholder="Optional", help=help_text,
-                                 key=key, on_change=save_rule, args=(student, name, field, key))
-            else:
-                with col:
-                    amount_input(label, student.setdefault("rule_values", {}).setdefault(name, {}), field, key,
-                                 default=float(value) if pd.notna(value) else None, optional=True,
-                                 disabled=not enabled, help=help_text)
-        st.caption("The starting reduction limits are 25% for essential spending and 75% for discretionary spending.")
+    st.caption("Choose a category to edit its limits. A minimum protects that amount of spending. "
+               "Leave an optional limit blank to remove it.")
+    name = category_picker("Category to customize", defaults.index,
+                           f"rule_category_{st.session_state.workspace}", current=defaults.index[0])
+    values = defaults.loc[name].to_dict()
+    prefix = f"rule_{st.session_state.workspace}_{name}"
+    key = f"{prefix}_lock"
+    locked = st.checkbox("Lock spending for this category", value=bool(values["Locked"]), key=key,
+                         on_change=save_rule, args=(student, name, "Locked", key))
+    fields = (
+        ("Locked amount", "Locked spending ($)", "Leave blank to use predicted spending.", locked),
+        ("Minimum", "Minimum ($)", "The least you want to spend in this category.", True),
+        ("Maximum", "Maximum ($)", "The most you want to spend in this category.", True),
+        ("Max cut %", "Maximum cut (%)", "For example, 25% keeps at least 75% of predicted spending.", not locked),
+    )
+    for col, (field, label, help_text, enabled) in zip(st.columns(4), fields):
+        value = values[field]
+        key = f"{prefix}_{field}"
+        if field == "Max cut %":
+            col.number_input(label, min_value=0.0, max_value=100.0, value=float(value) if pd.notna(value) else None,
+                             disabled=not enabled, step=1.0, placeholder="Optional", help=help_text,
+                             key=key, on_change=save_rule, args=(student, name, field, key))
+        else:
+            with col:
+                amount_input(label, student.setdefault("rule_values", {}).setdefault(name, {}), field, key,
+                             default=float(value) if pd.notna(value) else None, optional=True,
+                             disabled=not enabled, help=help_text)
+    st.caption("The starting reduction limits are 25% for essential spending and 75% for discretionary spending.")
     return goal_rules(student,forecast)
 
 
@@ -871,7 +853,7 @@ def set_demo_goal(student):
 
 
 def spending_goal(student):
-    heading("Set your spending goal","Choose how much you want to spend, then tell us what to protect.")
+    heading("How much would you like to spend?", "")
     computed=current_forecast(student)
     if computed is None:
         continue_button("Return to your monthly plan",2)
@@ -888,45 +870,44 @@ def spending_goal(student):
     key=f"goal_{st.session_state.workspace}_{student['month']}_{projected:.6f}_{student.get('goal_revision',0)}"
     inputs, summary = st.columns([1.85,1],gap="large")
     with inputs:
-        st.subheader("How much would you like to spend?")
-        st.caption("Enter a target or edit either reduction. All three fields update together.")
         target=spending_goal_inputs(goal_record(student),key,projected)
     with summary:
         reduction = None if target is None else max(0, projected-target)
         st.metric("Required reduction", "—" if reduction is None else money(reduction))
-        if reduction is not None and projected:
-            st.caption(f"{reduction/projected:.1%} of projected spending")
-    with summary.popover("Want to keep some money aside?"):
-        st.caption("Set aside money for savings, emergencies, or future expenses.")
-        if student["sample"]:
-            st.button("Use the sample reserve", on_click=set_demo_goal, args=(student,))
-        student["finance_enabled"] = st.checkbox("Keep part of my money unspent",
-            value=student.get("finance_enabled", False), key=f"goal_finance_{st.session_state.workspace}")
-        available, saved_reserve = financial_amounts(student)
-        financial = student.setdefault("financial_plan", {})
-        left, right = st.columns(2)
-        with left:
-            funds = amount_input("Total money available ($)", financial, "available",
-                f"financial_available_{st.session_state.workspace}", default=available,
-                disabled=not student["finance_enabled"], help="Include expected income once.")
-        with right:
-            reserve = amount_input("Amount to keep unspent ($)", financial, "reserve",
-                f"financial_reserve_{st.session_state.workspace}", default=saved_reserve,
-                disabled=not student["finance_enabled"])
-        if student["finance_enabled"]:
-            if reserve > funds:
-                st.warning("Amount to keep unspent cannot exceed total money available.")
-            else:
-                st.text(f"You have {money(funds)} available. Keeping {money(reserve)} aside leaves "
-                        f"{money(funds - reserve)} for spending.")
-                st.caption("The budget uses the lower of that amount and your spending target.")
-    options=forecast.expense_category.tolist()
-    protected=student.get("protected_categories",[])
-    chosen=st.multiselect("Protect these categories at their planned or locked amounts",options,
-                          default=[name for name in protected if name in options],
-                          key=f"goal_protected_{st.session_state.workspace}_{'|'.join(options)}")
-    student["protected_categories"]=[name for name in protected if name not in options]+chosen
-    limits=optimizer_rules(student,forecast)
+    with summary.popover("Advanced Preferences"):
+        limits_tab, reserve_tab = st.tabs(["Category limits", "Cash reserve"])
+        with reserve_tab:
+            st.caption("Set aside money for savings, emergencies, or future expenses.")
+            if student["sample"]:
+                st.button("Use the sample reserve", on_click=set_demo_goal, args=(student,))
+            student["finance_enabled"] = st.checkbox("Keep part of my money unspent",
+                value=student.get("finance_enabled", False), key=f"goal_finance_{st.session_state.workspace}")
+            available, saved_reserve = financial_amounts(student)
+            financial = student.setdefault("financial_plan", {})
+            left, right = st.columns(2)
+            with left:
+                funds = amount_input("Total money available ($)", financial, "available",
+                    f"financial_available_{st.session_state.workspace}", default=available,
+                    disabled=not student["finance_enabled"], help="Include expected income once.")
+            with right:
+                reserve = amount_input("Amount to keep unspent ($)", financial, "reserve",
+                    f"financial_reserve_{st.session_state.workspace}", default=saved_reserve,
+                    disabled=not student["finance_enabled"])
+            if student["finance_enabled"]:
+                if reserve > funds:
+                    st.warning("Amount to keep unspent cannot exceed total money available.")
+                else:
+                    st.text(f"You have {money(funds)} available. Keeping {money(reserve)} aside leaves "
+                            f"{money(funds - reserve)} for spending.")
+                    st.caption("The budget uses the lower of that amount and your spending target.")
+        with limits_tab:
+            options=forecast.expense_category.tolist()
+            protected=student.get("protected_categories",[])
+            chosen=st.multiselect("Protect these categories at their planned or locked amounts",options,
+                                  default=[name for name in protected if name in options],
+                                  key=f"goal_protected_{st.session_state.workspace}_{'|'.join(options)}")
+            student["protected_categories"]=[name for name in protected if name not in options]+chosen
+            limits=optimizer_rules(student,forecast)
     priority_list(student, limits, forecast)
     ranking = flexible_ranking(student, limits)
     problem = "Enter a monthly spending target or a desired reduction. A zero target is allowed." if target is None else None
@@ -966,7 +947,7 @@ def flexible_ranking(student, limits):
 def priority_list(student, limits, forecast):
     ranking = flexible_ranking(student, limits)
     section("Which expenses are most important to you?",
-            "Drag categories toward the top to protect them from spending cuts. Categories toward the bottom will generally be reduced first.")
+            "Drag the expenses you want to protect to the top.")
     primary, secondary = st.columns([1.4, 1], gap="large")
     projected = forecast.set_index("expense_category").predicted_january_expenditure_usd
     with primary:
@@ -996,7 +977,6 @@ def priority_list(student, limits, forecast):
     with secondary:
         st.markdown("**Locked expenses**")
         locked = [f"{name} · {money(rule.locked)}" for name, rule in limits.items() if rule.locked is not None]
-        st.caption("These amounts stay fixed.")
         if locked:
             st.text("\n".join(locked))
         else:
@@ -1013,9 +993,7 @@ def priority_list(student, limits, forecast):
 
 def budget_details(result, month, original=None):
     allocation = result.allocations
-    header, download = st.columns([2,1], vertical_alignment="center")
-    header.subheader("Recommended monthly budget")
-    download.download_button("Download My Budget", csv_download(allocation, month), type="primary",
+    st.download_button("Download My Budget", csv_download(allocation, month), type="primary",
                        icon=":material/download:", file_name=f"campusbudget-{month:%Y-%m}.csv",
                        mime="text/csv", on_click="ignore")
     chart, details = st.columns([1.05,1], gap="large")
@@ -1034,20 +1012,11 @@ def budget_details(result, month, original=None):
             "optimized_spending_usd": "Recommended", "dollar_reduction_usd": "Reduction",
             "reduction_pct": "Reduction (%)", "approximate_affordable_purchases": "Estimated purchases","original_usd":"Original forecast",
         })
-        st.dataframe(display[["Category", "Recommended", "Reduction", "Forecast", "Original forecast", "Reduction (%)",
-                              "Estimated purchases"]], hide_index=True, height=330,
+        st.dataframe(display, column_order=["Category", "Recommended", "Reduction", "Forecast"],
+                     hide_index=True, height=330,
                      column_config={"Original forecast":USD,"Forecast": USD, "Recommended": USD,
                                     "Reduction": st.column_config.NumberColumn(format="dollar"),
                                     "Reduction (%)": PERCENT, "Estimated purchases": ESTIMATE})
-
-    reductions = allocation.loc[allocation.dollar_reduction_usd.gt(.005)].nlargest(3, "dollar_reduction_usd")
-    if reductions.empty:
-        insight("Your current plan can cover the predicted purchases without reducing a category.")
-    else:
-        savings = [f"{row.expense_category} by {money(row.dollar_reduction_usd)}"
-                   for row in reductions.itertuples(index=False)]
-        insight("Start by reducing " + ", ".join(savings) + ".")
-
 
 def buffer_sensitivity(scenarios):
     if scenarios is not None:
@@ -1111,7 +1080,7 @@ def optimization_statistics(result, ranking):
 
 def your_budget(student):
     month = pd.Timestamp(student["month"]).strftime("%B %Y")
-    heading("Your personalized budget", "See what to spend and where you could cut to reach your goal.", month)
+    heading("Your personalized budget", "", month)
     evidence = {}
     computed = current_forecast(student, evidence)
     if computed is None:
