@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from calendar_context import (ACADEMIC_PHASES, DATA, EVENT_TYPES, TRAVEL_MODES, academic_context,
-                              academic_from_frame, benchmark, events_from_frame, from_csv,
+                              academic_from_frame, events_from_frame, from_csv,
                               historical_matches, merchant_facts, semester_dates)
 from presentation import money
 
@@ -18,9 +18,8 @@ def clear_calendar(student, key):
 
 def calendar_panel(student, key, *, compact=False, inline=False):
     panel = st.popover if compact else st.expander
-    with (nullcontext() if inline else panel("Optional calendar CSVs")):
-        st.caption("Upload classified local calendar entries or use an example. Review classifications before applying activities. "
-                   "Live calendar connections and AI classification are proposed future features.")
+    with (nullcontext() if inline else panel("Connect your calendar (CSV upload)")):
+        st.caption("Upload a calendar CSV or try an example. Review events before using them in your plan.")
         columns=st.columns(2)
         for col,label,name,parser in (
             (columns[0],"Personal calendar","personal_calendar",events_from_frame),
@@ -49,7 +48,7 @@ def calendar_panel(student, key, *, compact=False, inline=False):
                 edits=st.data_editor(student["personal_calendar"],hide_index=True,num_rows="dynamic",
                                      column_config={"category":st.column_config.SelectboxColumn(options=EVENT_TYPES),
                                                     "travel_mode":st.column_config.SelectboxColumn(options=TRAVEL_MODES)})
-                if st.form_submit_button("Save calendar classifications"):
+                if st.form_submit_button("Save event categories"):
                     try:
                         student["personal_calendar"]=events_from_frame(edits)
                         student["personal_calendar_revision"]=rev+1
@@ -90,38 +89,45 @@ def period_context(student):
     return academic_context(student.get("academic_calendar",pd.DataFrame()),start,end)
 
 
-def history_insights(student, transactions, key):
+def history_insights(student, transactions):
     if transactions.empty:
         return
-    with st.expander("Merchant patterns and simulated benchmarks"):
-        st.caption("Benchmarks summarize 100 fictional students. They are illustrative comparisons.")
+    with st.expander("Your spending habits"):
         facts=merchant_facts(transactions)
-        scope=st.selectbox("Simulated comparison profile",["All simulated students","Campus-based","Commuter"],
-                           index={"Campus-based":1,"Commuter":2}.get(student.get("student_type"),0),key=f"{key}_bench")
-        estimates=benchmark()
-        estimates=estimates[estimates.profile.eq(scope)]
-        selected=facts[facts.category.isin(estimates.category)]
-        observed=selected.groupby("category").amount_usd.agg(["size","mean"]).reset_index()
-        comparison=observed.merge(estimates,on="category").rename(columns={"category":"Category","size":"Your purchases",
-            "mean":"Your average purchase","average_transaction_usd":"Simulated average purchase",
-            "mean_monthly_frequency":"Simulated purchases per month","mean_monthly_usd":"Simulated monthly spending"})
-        money_cols=["Your average purchase","Simulated average purchase","Simulated monthly spending"]
-        st.dataframe(comparison[["Category","Your purchases",*money_cols,"Simulated purchases per month"]],
-                     hide_index=True,column_config={col:st.column_config.NumberColumn(format="dollar") for col in money_cols})
         groceries=facts[facts.category.eq("Groceries")]
         if len(groceries):
             st.write(f"Observed grocery delivery merchants account for {groceries.delivery.mean():.0%} of your grocery purchases.")
         recurring=(facts[facts.category.eq("Phone and subscriptions") & ~facts.merchant.isin(["","simulated purchase"])]
                    .groupby("merchant").date.nunique())
         if recurring.ge(2).any():
-            st.write("Repeated subscription merchant descriptions", recurring[recurring.ge(2)].index.tolist())
+            st.write("Recurring subscription merchants", recurring[recurring.ge(2)].index.tolist())
         matches=historical_matches(facts,student.get("personal_calendar",pd.DataFrame()),student["month"])
+        if groceries.empty and not recurring.ge(2).any() and matches.empty:
+            st.caption("No grocery, subscription, or calendar patterns found in your transactions yet.")
         if not matches.empty:
             st.caption("These are plausible historical associations. A matching date does not establish causation.")
             grouped=matches.groupby(["event_category","category"]).amount_usd.agg(["size","mean"]).reset_index()
             st.dataframe(grouped.rename(columns={"event_category":"Event type","category":"Expense","size":"Matched purchases",
                                                 "mean":"Average matched spending"}),hide_index=True,
                          column_config={"Average matched spending":st.column_config.NumberColumn(format="dollar")})
+
+
+def benchmark_statistics(student, facts, estimates, key):
+    with st.expander("Simulated research data"):
+        st.caption("Spending benchmarks from 100 fictional students.")
+        scope = st.selectbox("Student group", ["All simulated students", "Campus-based", "Commuter"],
+                             index={"Campus-based": 1, "Commuter": 2}.get(student.get("student_type"), 0), key=key)
+        observed = facts.groupby("category").amount_usd.agg(["size", "mean"]).reset_index()
+        comparison = estimates.loc[estimates.profile.eq(scope)].merge(observed, on="category", how="left")
+        comparison = comparison.rename(columns={
+            "category": "Category", "size": "Your purchases", "mean": "Your average purchase",
+            "average_transaction_usd": "Simulated average purchase",
+            "mean_monthly_frequency": "Simulated purchases per month",
+            "mean_monthly_usd": "Simulated monthly spending",
+        })
+        money_cols = ["Your average purchase", "Simulated average purchase", "Simulated monthly spending"]
+        st.dataframe(comparison[["Category", "Your purchases", *money_cols, "Simulated purchases per month"]],
+                     hide_index=True, column_config={col: st.column_config.NumberColumn(format="dollar") for col in money_cols})
 
 
 def recommendation_cards(rows, allocation):
@@ -166,7 +172,7 @@ def recommendation_cards(rows, allocation):
             st.text(f"Estimated savings: {money(saving)}" if saving is not None else "Savings not estimated")
             st.text(f"Remaining reduction: {money(row['Remaining reduction'])}")
         st.divider()
-    with st.popover("Recommendation calculations"):
+    with st.popover("How savings are estimated"):
         category = st.selectbox("Category", list(details))
         row = details[category]
         st.text(f"Projected {money(row['predicted'])} · Budgeted {money(row['recommended'])} · Cut {money(row['target'])}")
@@ -179,7 +185,5 @@ def recommendation_cards(rows, allocation):
             st.text(f"Additional spending{qualifier}: {money(row['replacement_cost'])}")
             st.caption(f"Assumed cost per alternative: {money(row['alternate_cost'])}")
             st.progress(min(1., row["net_savings"] / row["target"]))
-        if pd.notna(row["benchmark"]):
-            st.text(f"Simulated peer average: {money(row['benchmark'])} per purchase")
         for note in row["context"]:
             st.caption(note)
